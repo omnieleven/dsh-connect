@@ -6,7 +6,7 @@ DSH Connect is an unofficial, self-hosted project under the [MIT license](LICENS
 
 Use the same DeepSeek Harness Web interface on a phone or computer. Pair a trusted host, switch workspaces across machines without a page reload, and prefer a direct encrypted connection when available.
 
-**0.7.0** uses the **DeepSeek Harness 0.4.0-rc.1** Web UI. It accepts hosts running the official 0.4.0-rc.1 or 0.3.0-rc.5 builds and can switch between them in one tab. The host runs DSH and keeps its model configuration. The server can run on Cloudflare or your own machine. The Web client can share the server origin or live at a separate HTTPS origin.
+**0.7.1** uses the **DeepSeek Harness 0.4.0-rc.1** Web UI. It accepts hosts running the official 0.4.0-rc.1 or 0.3.0-rc.5 builds and can switch between them in one tab. The host runs DSH and keeps its model configuration. The server can run on Cloudflare or your own machine. The Web client can share the server origin or live at a separate HTTPS origin.
 
 > An invite grants full DSH owner access, including files and terminal commands. Trust the Web publisher, all paired hosts and all loaded plugins. Start with an isolated host. [Read the security model](SECURITY.md).
 
@@ -45,7 +45,7 @@ To use a custom domain, add it to the Worker in Cloudflare, run `node manage.js 
 These commands launch a standalone DSH Web host. If you already have a matching Web deployment and relay, install the provided tarball in a dedicated Node project. Set `CONNECT_DIR` to an absolute private directory outside `node_modules`. For a shared relay, supply the matching `RELAY_SECRET` securely during initialization. Replace the example origin with your Web site. The tarball already contains the compiled UI.
 
 ```sh
-npm install ./dsh-connect-0.7.0.tgz
+npm install ./dsh-connect-0.7.1.tgz
 node node_modules/dsh-connect/manage.js init https://app.example.org Studio
 node node_modules/dsh-connect/start.js
 ```
@@ -125,7 +125,7 @@ Automatic mode tries the configured direct WebSocket, then WebRTC negotiated via
 
 ## Upgrading and limits
 
-A paired app starts with its cached shell and checks for updates in the background. It never reloads the editor to apply one. If the previous version is still visible, reopen the window online after the update downloads. For an older browser build, opening `/?v=0.7.0` at the same origin requests the current page directly. Do not clear website data to update. An installed app can have storage separate from its browser.
+A paired app starts with its cached shell and checks for updates in the background. It never reloads the editor to apply one. If the previous version is still visible, reopen the window online after the update downloads. For an older browser build, opening `/?v=0.7.1` at the same origin requests the current page directly. Do not clear website data to update. An installed app can have storage separate from its browser.
 
 Keep the private directory and the original browser origin. Save existing work. Update the source, run `npm ci` and `npm run build`, update the same Worker or site, restart the host and reload the tab or reopen the app once. Run `node manage.js init` again after moving the project to refresh the patch path, retaining your original `DOCUMENTS_DIR`. Existing v1 pairings remain usable. Older unscoped drafts stay where they were. If you use your own launcher, pass the private `plugin.yml` to `dsh web --patch` and use HTTP on 127.0.0.1.
 

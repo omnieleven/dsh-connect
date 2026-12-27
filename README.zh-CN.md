@@ -4,9 +4,9 @@
 
 DSH Connect 是采用 [MIT 许可](LICENSE) 的非官方自托管项目，与 DeepSeek 无隶属或背书关系。
 
-通过浏览器连接自己的 DeepSeek Harness 主机。当前为 0.7.0，Web 使用 DeepSeek Harness 0.4.0-rc.1，支持官方 0.4.0-rc.1 和 0.3.0-rc.5 主机。需要 Node.js 24.22.3 及以上的 24.x 版本或 26.13.1 及以上版本、npm 和支持 Service Worker、WebSocket 的现代浏览器。主机和所加载的所有 DSH 插件均须可信。首次配对授予完整主机操作权限，请先在隔离环境试用。
+通过浏览器连接自己的 DeepSeek Harness 主机。当前为 0.7.1，Web 使用 DeepSeek Harness 0.4.0-rc.1，支持官方 0.4.0-rc.1 和 0.3.0-rc.5 主机。需要 Node.js 24.22.3 及以上的 24.x 版本或 26.13.1 及以上版本、npm 和支持 Service Worker、WebSocket 的现代浏览器。主机和所加载的所有 DSH 插件均须可信。首次配对授予完整主机操作权限，请先在隔离环境试用。
 
-> **请下载GitHub Releases 中的  .tgz 插件包并核对校验值。** npm 上不带作用域的 `dsh-connect` 属于另一个项目。请用本地文件路径安装。
+> **请下载 GitHub Releases 中的 `.tgz` 插件包并核对校验值。** npm 上不带作用域的 `dsh-connect` 属于另一个项目。请用本地文件路径安装。
 
 ## 先选择主机类型
 
@@ -91,7 +91,7 @@ macOS 可运行 deploy.command，Windows 可运行 deploy.cmd，脚本会安装�
 下列命令将启动独立的 DSH Web 主机。已部署匹配版本的 Web 和中继时，可以在独立 Node 项目中安装提供的插件包。将 `CONNECT_DIR` 设为 `node_modules` 之外的私有目录绝对路径，共享中继时在初始化时安全提供匹配的 `RELAY_SECRET`。用实际站点替换示例地址。安装包已包含编译好的 UI。
 
 ```sh
-npm install ./dsh-connect-0.7.0.tgz
+npm install ./dsh-connect-0.7.1.tgz
 node node_modules/dsh-connect/manage.js init https://app.example.org Studio
 node node_modules/dsh-connect/start.js
 ```
@@ -109,7 +109,7 @@ node node_modules/dsh-connect/start.js
 
 ## 从已有版本升级
 
-已配对的应用会先使用本机缓存的界面，联网时在后台检查更新。更新不会强制刷新编辑器。若仍然看到旧版，待联网下载完成后关闭窗口并重新打开。旧版浏览器页面也可以在原域名打开 `/?v=0.7.0` 直接请求新版入口。请勿为了更新而清除站点数据。主屏幕应用与浏览器可能使用不同的存储空间。
+已配对的应用会先使用本机缓存的界面，联网时在后台检查更新。更新不会强制刷新编辑器。若仍然看到旧版，待联网下载完成后关闭窗口并重新打开。旧版浏览器页面也可以在原域名打开 `/?v=0.7.1` 直接请求新版入口。请勿为了更新而清除站点数据。主屏幕应用与浏览器可能使用不同的存储空间。
 
 保留主机的 `.private/` 目录与浏览器来源。更新源码并运行 `npm ci` 和 `npm run build`。原目录不变时可继续使用已有补丁。移动过目录时运行 `node manage.js init` 重新生成绝对路径，并保留原有 DOCUMENTS_DIR 设置。更新当前 Worker 或自托管静态站点，重启主机加载新版插件，再刷新浏览器或重新打开主屏幕应用。主机需要加载 DSH Connect 原生插件。建议在下次重启主机时同步升级插件。原来的协议和配对记录仍有效。只有一台旧主机时自动恢复，多台旧主机且没有上次记录时在 DSH 内选择一次。请在升级前保存草稿。旧版未区分主机来源的工作区缓存和草稿会保留在浏览器原位置，新版不会把它们自动分给某一台主机。
 

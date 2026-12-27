@@ -1,6 +1,12 @@
-# DSH Connect 0.7.0
+# DSH Connect 0.7.1
 
 [English](RELEASE.md) · 简体中文
+
+## 新建会话
+
+修复了在已有对话中点击侧栏「新建会话」或品牌图标无响应的问题。恢复连接或切换主机后，操作会交给当前主机，仍需 DSH 授予创建权限。离线时可阅读已缓存的会话，连接恢复后再新建。
+
+只需更新 Web 客户端。现有主机和配对可以继续使用。请保留原站点地址。主屏幕应用会在联网打开时后台检查更新，下载完成后重新打开即可。无需清除网站数据。
 
 ## 主机兼容性
 
@@ -39,9 +45,9 @@ Web 采用官方 DSH 0.4.0-rc.1。通过认证后，同时检查主机版本和�
 
 ## 安装文件
 
-- `dsh-connect-0.7.0.zip` 包含源码和锁文件，用于[部署 Cloudflare 或 Node 服务](README.zh-CN.md)。
-- `dsh-connect-0.7.0.tgz` 包含主机插件和编译后的设置界面。在 [Desktop](DESKTOP.zh-CN.md) 或独立 DSH 项目中作为本地文件依赖安装。包元数据保留 `private`，避免意外发布到注册表。
-- `dsh-connect-web-0.7.0.zip` 只包含静态前端，解压到独立 HTTPS 站点根目录即可。中继和主机需要分别运行。
+- `dsh-connect-0.7.1.zip` 包含源码和锁文件，用于[部署 Cloudflare 或 Node 服务](README.zh-CN.md)。
+- `dsh-connect-0.7.1.tgz` 包含主机插件和编译后的设置界面。在 [Desktop](DESKTOP.zh-CN.md) 或独立 DSH 项目中作为本地文件依赖安装。包元数据保留 `private`，避免意外发布到注册表。
+- `dsh-connect-web-0.7.1.zip` 只包含静态前端，解压到独立 HTTPS 站点根目录即可。中继和主机需要分别运行。
 
 从可信发布渠道取得 `SHA256SUMS`。将三个文件放到同一目录，在 Linux 运行 `sha256sum -c SHA256SUMS`，在 macOS 运行 `shasum -a 256 -c SHA256SUMS`。只下载一个文件时，可单独计算 SHA-256 并对照对应行。
 
