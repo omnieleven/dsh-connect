@@ -282,6 +282,47 @@ try {
   console.log("a backgrounded live tab can also select a different local chat");
 
   await offline(1);
+  // Browsers can restore two copies on startup. Keep the first one offline
+  // while the reader chooses a different chat in a new window.
+  const earlier = page;
+  await earlier.evaluate(() =>
+    Object.defineProperty(navigator, "onLine", {
+      configurable: true,
+      get: () => false,
+    }),
+  );
+  page = await tab();
+  const restored = await page.goto(origin, { waitUntil: "domcontentloaded" });
+  assert.equal(restored.status(), 200);
+  await status().waitFor({ timeout: 26000 });
+  await shows(1);
+  same(second, await seat(page));
+  await drawer();
+  await select(0);
+  await shows(0);
+  same(moved, await seat(page));
+  const later = page;
+  page = earlier;
+  await page.bringToFront();
+  await drawer();
+  await select(0);
+  await shows(0);
+  await drawer();
+  await select(1);
+  await shows(1);
+  // An explicit return to an older window must let it save again.
+  page = await tab();
+  await page.goto(origin, { waitUntil: "domcontentloaded" });
+  await status().waitFor({ timeout: 26000 });
+  await shows(1);
+  same(second, await seat(page));
+  await page.close();
+  page = later;
+  await page.bringToFront();
+  await drawer();
+  await select(1);
+  await shows(1);
+  console.log("active reading can move back and forth across offline windows");
   // The network returns, but the host is still authenticating. Navigate
   // the real drawer before allowing a single response through. The last
   // choice must survive the failed first carrier and the second handshake.
@@ -304,6 +345,22 @@ try {
   console.log(
     "an uncached selection fetched its own body on reconnect in the same DSH view",
   );
+
+  // The late handshake must never replace the active tab's saved selection.
+  // Foreground the earlier document without selecting or scrolling anything.
+  await earlier.bringToFront();
+  await earlier.evaluate(() => {
+    delete navigator.onLine;
+    dispatchEvent(new Event("online"));
+  });
+  await paired(earlier);
+  await earlier
+    .locator("[data-conversation-scroll]")
+    .getByText(bodies[1], { exact: false })
+    .first()
+    .waitFor({ timeout: 15000 });
+  await earlier.waitForTimeout(840);
+  await earlier.close();
 
   // A normal launch reports online even when the host is slow. Hold its
   // very first response and check the first displayed UI, not just the final
@@ -344,6 +401,7 @@ try {
     ]),
     [true, "conversation", 0],
   );
+  console.log("a passive tab connecting later kept the active tab's choice");
   await drawer();
   await select(0);
   await shows(0);

@@ -49,7 +49,7 @@ export function watchPreview(ctx, session) {
     clearTimeout(timer);
     timer = undefined;
     const mode = session.previewMode();
-    if (pending() || mode === "off") return;
+    if (pending() || mode === "off" || !session.writer.current()) return;
     const state = list.getSnapshot(),
       catalog = workspaces?.getSnapshot();
     if (state.phase !== "ready" || catalog?.phase !== "ready") return;
@@ -116,7 +116,10 @@ export function watchPreview(ctx, session) {
     void session.cache.write(
       "preview",
       encode(next),
-      () => ticket === sequence && session.previewMode() === mode,
+      () =>
+        ticket === sequence &&
+        session.previewMode() === mode &&
+        session.writer.current(),
     );
   }
   function schedule() {

@@ -17,6 +17,7 @@ import {
   sample,
   seat,
   same,
+  waitForResult,
 } from "./chats.js";
 let page, device;
 const position = () => seat(page);
@@ -402,20 +403,27 @@ try {
     { timeout: 18000 },
   );
   await log().waitFor({ state: "detached" });
-  await page.waitForFunction(
+  await waitForResult(
+    page,
     async () => {
       const db = await new Promise((resolve, reject) => {
         const request = indexedDB.open("dsh.connect.cache.v1");
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
-      const read = db.transaction("sealed").objectStore("sealed").count();
-      await new Promise((resolve) => (read.transaction.oncomplete = resolve));
-      db.close();
-      return read.result === 0;
+      try {
+        const read = db.transaction("sealed").objectStore("sealed").count();
+        await new Promise((resolve, reject) => {
+          read.transaction.oncomplete = resolve;
+          read.transaction.onabort = () => reject(read.transaction.error);
+        });
+        return read.result === 0;
+      } finally {
+        db.close();
+      }
     },
     null,
-    { timeout: 6000 },
+    { timeout: 6000, message: "Encrypted records remained after revocation" },
   );
   assert.deepEqual(errors, []);
   console.log(

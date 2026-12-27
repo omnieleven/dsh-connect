@@ -5,6 +5,36 @@ const scoped = (key) =>
   key.startsWith("dsh.") &&
   !/^dsh\.(?:layout|keybindings|connect|host)\./.test(key);
 const prefix = (host) => "dsh.host." + host + ".";
+// A browser may restore more than one copy of a workspace, sometimes
+// reporting all of them as visible. A late handshake is not a reading
+// action. Only the last tab the reader used may replace the saved state.
+// The marker contains no session id, text, time, or connection identifier.
+export function readingWriter(raw, host) {
+  const key = prefix(host) + "dsh.reader";
+  let token;
+  try {
+    token = raw.getItem(key);
+  } catch {}
+  function current() {
+    try {
+      return raw.getItem(key) === token;
+    } catch {
+      return false;
+    }
+  }
+  function claim() {
+    const changed = !current();
+    try {
+      const next = crypto.randomUUID();
+      raw.setItem(key, next);
+      token = next;
+      return changed;
+    } catch {
+      return false;
+    }
+  }
+  return { current, claim };
+}
 export function hostStorage(raw, host) {
   const scope = prefix(host);
   const key = (k) => (scoped(String(k)) ? scope + String(k) : String(k));

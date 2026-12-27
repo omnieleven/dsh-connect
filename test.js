@@ -281,7 +281,34 @@ import {
   sessionRequests,
   withSettings,
 } from "./web/runtime.js";
-import { forgetStorage, hostStorage } from "./web/storage.js";
+import { forgetStorage, hostStorage, readingWriter } from "./web/storage.js";
+test("reading follows the last active tab, independently of automatic connections", () => {
+  const raw = memory();
+  const early = readingWriter(raw, "a");
+  const active = readingWriter(raw, "a");
+  const other = readingWriter(raw, "b");
+  assert(early.current() && active.current() && other.current());
+  assert.equal(active.claim(), false);
+  assert(!early.current());
+  assert(active.current() && other.current());
+  // Another copy can reopen from the same record, then the reader scrolls
+  // again in the original tab. Late network results must not win the race.
+  const reopened = readingWriter(raw, "a");
+  assert(reopened.current());
+  active.claim();
+  assert(!reopened.current());
+  assert.equal(early.claim(), true);
+  assert(early.current() && !active.current() && other.current());
+  raw.setItem = () => {
+    throw Error("unavailable");
+  };
+  assert.equal(active.claim(), false);
+  assert(!active.current() && early.current());
+  raw.getItem = () => {
+    throw Error("unavailable");
+  };
+  assert(!early.current());
+});
 import { manifestReader, manifestUpdate } from "./plugin.js";
 
 test("host teardown waits for RPC decoding and blocks old follow-up reads", async () => {
@@ -419,7 +446,11 @@ test("host data is isolated even for identical session IDs and across tabs", () 
   b.setItem("dsh.layout.widths", "300");
   assert.equal(a.getItem("dsh.layout.widths"), "300");
   assert.equal(b.getItem(STORE), "pairings");
+  readingWriter(raw, "a").claim();
+  assert.match(a.getItem("dsh.reader"), /^[0-9a-f-]{36}$/);
+  assert.equal(b.getItem("dsh.reader"), null);
   forgetStorage(raw, "a");
+  assert.equal(a.getItem("dsh.reader"), null);
   assert.equal(a.getItem(id), null);
   assert.equal(b.getItem(id), "B draft");
   assert.equal(raw.getItem(STORE), "pairings");

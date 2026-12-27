@@ -79,11 +79,13 @@ function save(session, job, position) {
   if (
     !book ||
     !current(session, job) ||
+    !session.writer.current() ||
     !session.paired("preview") ||
     book.at + PREVIEW_AGE <= Date.now()
   )
     return;
   const id = job.view.reading.session;
+  if (!book.rows.some((row) => row.id === id)) return;
   if (book.selected === id && position === undefined) return;
   const next = {
     ...book,
@@ -97,6 +99,7 @@ function save(session, job, position) {
     encode(next),
     () =>
       session.book === next &&
+      session.writer.current() &&
       session.paired("preview") &&
       book.at + PREVIEW_AGE > Date.now(),
   );
@@ -116,7 +119,13 @@ export function watchReading(ctx, session, cold) {
   // A suspended live tab keeps its full native history. Persist any reading
   // changes there using the authenticated snapshot's original expiration.
   function warmSample(job) {
-    if (cold || job?.projected || session.link?.admitted) return;
+    if (
+      cold ||
+      job?.projected ||
+      session.link?.admitted ||
+      !session.writer.current()
+    )
+      return;
     const id = job?.view.reading.session ?? initial;
     const pane = id && scroller(id);
     const record = session.book?.books.find((b) => b.session === id);
@@ -146,6 +155,7 @@ export function watchReading(ctx, session, cold) {
       encode(next),
       () =>
         session.book === next &&
+        session.writer.current() &&
         session.paired("preview") &&
         next.at + PREVIEW_AGE > Date.now(),
     );
@@ -306,6 +316,21 @@ export function watchReading(ctx, session, cold) {
     stop,
     prune,
     sample,
+    adopt(latest) {
+      if (!live()) return;
+      const job = session.landing;
+      const id = activeItem(sessions)?.id;
+      if (!id || !latest.rows.some((row) => row.id === id)) return;
+      session.book = latest;
+      prune();
+      if (!job || job.view.reading.session !== id) return;
+      // The fresher copy may have trimmed this part of the chat. Never
+      // restore a missing body or assign a position outside the new window.
+      const next = latest.books.find((b) => b.session === id);
+      const pos = job.position();
+      const fits = !pos || next?.rows?.some((row) => row.key === pos.anchorKey);
+      save(session, job, job.placed && fits ? pos : undefined);
+    },
     projected: () => filled.size > 0,
   };
   prune();

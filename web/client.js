@@ -1,5 +1,5 @@
 import { ensureWorker, installWindow } from "./app.js";
-import { forgetStorage } from "./storage.js";
+import { forgetStorage, readingWriter } from "./storage.js";
 import { browserLanguage } from "./language.js";
 import { browserRuntime } from "./runtime.js";
 import { createWebConnectionRpc } from "@deepseek-ai/dsh-client-connection/src/client/rpc.ts";
@@ -89,6 +89,32 @@ function main() {
   window.__DSH_CONNECT__ = model.api;
   installReading(model.api);
   lock(model.api, () => session?.link?.inspect());
+  // Ignore automatic scrolling during hydration, layout changes and focus
+  // on a restored background tab. Coalesce continuous wheel/key events.
+  let lastInput = -Infinity;
+  function readingInput(event) {
+    if (
+      !event.isTrusted ||
+      document.hidden ||
+      !session?.writer ||
+      !event.target?.closest?.(
+        "[data-conversation-session],[data-sidebar-scrollport]",
+      ) ||
+      (event.type === "keydown" &&
+        (event.repeat || (event.key.length === 1 && event.key !== " ")))
+    )
+      return;
+    const now = performance.now();
+    if (event.type === "wheel" && now - lastInput < 500) return;
+    if (!session.paired("preview")) return;
+    lastInput = now;
+    if (session.writer.claim()) void session.takeReading();
+  }
+  for (const type of ["pointerdown", "keydown", "wheel"])
+    window.addEventListener(type, readingInput, {
+      capture: true,
+      passive: true,
+    });
   function prepareShell() {
     if (navigator.onLine === false || !model.api.getSnapshot().hosts.length)
       return;
@@ -270,6 +296,30 @@ function main() {
         }
       };
       self.cache = pairingCache(device, self.paired);
+      self.writer = readingWriter(storage, device.host);
+      let turn = 0;
+      self.takeReading = async () => {
+        // A different tab may have read other chats since we last held
+        // the saved position. Read its authenticated record before moving
+        // our seat. A pending older move must still pass the IV check.
+        const ticket = ++turn;
+        const mode = self.previewMode();
+        const data = await self.cache.read("preview");
+        if (
+          ticket !== turn ||
+          session !== self ||
+          mode !== self.previewMode() ||
+          !self.paired("preview") ||
+          !self.writer.current()
+        )
+          return;
+        const latest = decode(data, mode);
+        if (latest) {
+          if (self.localReading) self.localReading.adopt(latest);
+          else if (self.mounted && !self.landing) self.book = latest;
+        }
+        self.resnapshot?.();
+      };
       self.hideLocal = () => {
         if (session === self) model.clearPreview();
       };

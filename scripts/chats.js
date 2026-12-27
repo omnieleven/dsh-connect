@@ -23,6 +23,31 @@ export const context =
 
 export const errors = [];
 
+// waitForFunction treats a Promise as truthy before it resolves. Poll the
+// resolved boolean for checks involving an RPC or an IndexedDB transaction.
+export async function waitForResult(
+  page,
+  check,
+  arg,
+  { timeout, polling = 150, message },
+) {
+  const end = Date.now() + timeout;
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Error(message)), timeout);
+  });
+  try {
+    while (Date.now() < end) {
+      const ready = await Promise.race([page.evaluate(check, arg), limit]);
+      if (ready === true) return;
+      await Promise.race([page.waitForTimeout(polling), limit]);
+    }
+    assert.fail(message);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const origin = process.env.TEST_CLIENT || hostConfig(dir).url;
 export async function tab() {
   const p = await context.newPage();
@@ -153,26 +178,36 @@ export async function sample(
   assert.equal(answer.skipped, 0);
   assert.equal(answer.ids.length, 1);
   const sessionId = answer.ids[0];
-  // DSH coalesces list requests. An in-flight refresh can predate the import,
-  // so check the new identity and request a fresh list only while it is absent.
-  await page.waitForFunction(
-    async ({ sessionId, title }) => {
+  // DSH coalesces list requests. An in-flight refresh can predate the import.
+  // Wait for both native indexes to settle and open in the same browser turn.
+  // An extra round trip here could let a late startup refresh remove the row.
+  await waitForResult(
+    page,
+    async ({ sessionId, title, open }) => {
       const sessions = dshTest.get("sessions");
-      const ready = () =>
+      const listed = () =>
         sessions.list.getSnapshot().byId[sessionId]?.title === title;
-      if (!ready()) await sessions.refresh();
-      return ready();
+      if (!listed()) await sessions.refresh();
+      if (!listed()) return false;
+      const workspaces = dshTest.get("workspaces").list.getSnapshot();
+      if (
+        workspaces.phase !== "ready" ||
+        !workspaces.items.some((w) => w.sessionIds.includes(sessionId))
+      )
+        return false;
+      if (open) dshTest.get("uiWorkspace").openSession(sessionId);
+      return true;
     },
-    { sessionId, title },
-    { polling: 500, timeout: 20000 },
+    { sessionId, title, open },
+    {
+      polling: 350,
+      timeout: 20000,
+      message: "Imported conversation did not reach both native indexes",
+    },
   );
   if (!open) return;
-  await page.evaluate(
-    (id) => dshTest.get("uiWorkspace").openSession(id),
-    sessionId,
-  );
   await page
-    .locator("[data-message-bubble]")
+    .locator(`[data-conversation-session="${sessionId}"] [data-message-bubble]`)
     .first()
     .waitFor({ timeout: 15000 });
 }
