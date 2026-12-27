@@ -49,11 +49,11 @@ export async function waitForResult(
 }
 
 export const origin = process.env.TEST_CLIENT || hostConfig(dir).url;
-export async function tab() {
+export async function tab(standalone = true) {
   const p = await context.newPage();
   p.on("pageerror", (e) => errors.push(e.name));
-  await p.addInitScript(() => {
-    Object.defineProperty(navigator, "standalone", { value: true });
+  await p.addInitScript((installed) => {
+    Object.defineProperty(navigator, "standalone", { value: installed });
     Object.defineProperty(window, "__DSH_VIEW__", {
       configurable: true,
       set(value) {
@@ -91,7 +91,7 @@ export async function tab() {
         queue.forEach((fn) => fn());
       }
     };
-  });
+  }, standalone);
   return p;
 }
 export async function sample(

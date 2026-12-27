@@ -34,7 +34,9 @@ npm run test:browser -- scripts/app-test.js scripts/language-test.js scripts/con
 
 混合版本测试将 `DSH_BIN` 和 `SECOND_DSH_BIN` 分别设为官方 0.4.0-rc.1 和 0.3.0-rc.5 的可执行文件路径，运行 `node scripts/e2e.js switch-test.js`，交换路径后再运行。安装 Playwright 对应浏览器及系统依赖后，可在构建完成后执行 `TEST_ENGINE=webkit node scripts/e2e.js scripts/library-test.js scripts/resume-test.js scripts/continuity-test.js`，改用 `firefox` 测试 Gecko。
 
-单独运行底层测试脚本可能签发邀请、撤销设备或修改 DSH 设置。请通过上述命令运行，确保变更只发生在临时配置中。无需调用模型。
+用 `npm run test:browser -- scripts/session-test.js` 测试手机端新建会话。测试在独立的两台临时主机上使用本地固定回复模型，从有消息的会话开始，验证新建、发送、离线恢复、切换主机和重新打开。默认模拟主屏幕应用。设置 `TEST_WEB_MODE=browser` 可模拟普通网页，设置 `TEST_ENGINE=webkit` 可改用 WebKit。交换 `DSH_BIN` 和 `SECOND_DSH_BIN` 可反向验证两个版本。模拟无法代替 iPhone 真机测试。
+
+单独运行底层测试脚本可能签发邀请、撤销设备或修改 DSH 设置。请通过上述命令运行，确保变更只发生在临时配置中。不需要外部模型账号或 API 密钥。
 
 ## UI 修改与 DSH 升级
 

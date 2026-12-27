@@ -34,6 +34,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.2.3",
+    "@deepseek-ai/cordis": "4.3.0",
     "@deepseek-ai/dsh-client-connection": "0.4.0-rc.1",
     "@deepseek-ai/dsh-client-locale": "0.4.0-rc.1",
     "@deepseek-ai/dsh-client-modules": "0.4.0-rc.1",
@@ -107,6 +108,8 @@
     "scripts/reading-test.js",
     "scripts/release-safety.js",
     "scripts/resume-test.js",
+    "scripts/session-model.js",
+    "scripts/session-test.js",
     "server.js",
     "start.js",
     "switch-test.js",

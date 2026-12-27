@@ -36,7 +36,9 @@ The runner starts two real DSH instances with temporary home directories, worksp
 
 For mixed releases, set `DSH_BIN` and `SECOND_DSH_BIN` to separate official 0.4.0-rc.1 and 0.3.0-rc.5 executables. Run `node scripts/e2e.js switch-test.js`, then swap the paths. After a build, `TEST_ENGINE=webkit node scripts/e2e.js scripts/library-test.js scripts/resume-test.js scripts/continuity-test.js` exercises the reopen test with Playwright WebKit. Substitute `firefox` for Gecko. Install the selected Playwright engine and its system libraries first.
 
-The individual browser scripts may issue invites, revoke devices and update DSH settings. Run them through the runner to keep these changes in temporary profiles. No model calls are needed.
+Run `npm run test:browser -- scripts/session-test.js` for mobile session creation. A separate pair of temporary hosts uses a deterministic local model. The test starts in a populated chat and checks the first reply, offline recovery, host switches and persisted history. It simulates an installed app by default. Set `TEST_WEB_MODE=browser` for a browser tab or `TEST_ENGINE=webkit` for WebKit. Swap `DSH_BIN` and `SECOND_DSH_BIN` to reverse the host versions. Check a physical iPhone separately.
+
+The individual browser scripts may issue invites, revoke devices and update DSH settings. Run them through the runner to keep these changes in temporary profiles. No external model account or API key is needed.
 
 ## Changing the UI or DSH version
 

@@ -1984,3 +1984,41 @@ test("release checks reject private markers, unreviewed endpoints, maps and enco
     );
   inspectText("docs", "https://relay.example.org and http://127.0.0.1");
 });
+
+import { Context } from "@deepseek-ai/cordis";
+import { resident } from "./web/stable.js";
+
+test("the resident sidebar captures a live navigation bridge before the first host", async () => {
+  const ctx = new Context();
+  const calls = [];
+  let start;
+  const sidebar = await ctx.plugin(
+    resident("dsh-client-ui-sidebar", {
+      inject: ["uiWorkspace"],
+      apply(scoped) {
+        // Like DSH, read the service only once, during sidebar setup.
+        const navigation = scoped.get("uiWorkspace");
+        start = (workspaceId) => navigation.startSession(workspaceId);
+      },
+    }),
+  );
+  assert.equal(ctx.get("uiWorkspace"), undefined);
+  start("standby");
+  for (const name of ["first", "second"]) {
+    const host = await ctx.plugin({
+      apply(owner) {
+        owner.provide("uiWorkspace", {
+          startSession: (id) => calls.push([name, id]),
+        });
+      },
+    });
+    start(name + "-workspace");
+    await host.dispose();
+    start("detached");
+  }
+  await sidebar.dispose();
+  assert.deepEqual(calls, [
+    ["first", "first-workspace"],
+    ["second", "second-workspace"],
+  ]);
+});

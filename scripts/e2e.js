@@ -2,6 +2,7 @@
 // Each fixture has its own HOME, workspace, room, login, and temporary files.
 import { spawn, execFileSync } from "node:child_process";
 import {
+  appendFileSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -15,7 +16,9 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
+const sessionTest = "scripts/session-test.js";
 const suite = [
+  sessionTest,
   "scripts/app-test.js",
   "scripts/resume-test.js",
   "switch-test.js",
@@ -76,7 +79,7 @@ function terminate() {
 }
 process.once("SIGTERM", terminate);
 process.once("SIGINT", terminate);
-async function fixture(label, direct = false) {
+async function fixture(label, direct, model) {
   const dir = join(root, label);
   const relay = await freePort();
   const cfg = {
@@ -96,6 +99,23 @@ async function fixture(label, direct = false) {
   const manage = (...args) =>
     execFileSync(process.execPath, ["manage.js", ...args], { env: cfg });
   manage("init", origin, label);
+  if (model) {
+    cfg.CONNECT_TEST_FIXTURE = "1";
+    const plugin = join(import.meta.dirname, "session-model.js");
+    appendFileSync(
+      join(dir, "plugin.yml"),
+      [
+        "- insert:",
+        "    - id: connect-test-model",
+        "      name: " + JSON.stringify(plugin),
+        "- id: agent-default-model",
+        "  config:",
+        "    provider: connect-test",
+        "    model: local",
+        "",
+      ].join("\n"),
+    );
+  }
   if (direct) {
     cfg.DIRECT_PORT = await freePort();
     manage("set", "direct", "ws://127.0.0.1:" + cfg.DIRECT_PORT + "/");
@@ -121,16 +141,18 @@ async function fixture(label, direct = false) {
     "Timed out waiting for DSH. Check DSH_BIN and the supported release list.",
   );
 }
-try {
-  const a = await fixture("Studio");
-  const b = await fixture("Laptop", true);
+async function run(scripts, model) {
+  if (!scripts.length) return;
+  const a = await fixture(model ? "Mobile" : "Studio", false, model);
+  const b = await fixture(model ? "Office" : "Laptop", true, model);
   const testEnv = {
     ...a,
+    TEST_WEB_MODE: process.env.TEST_WEB_MODE || "standalone",
     CONNECT_TEST_FIXTURE: "1",
     SECOND_CONNECT_DIR: b.CONNECT_DIR,
     ...(process.env.SECOND_DSH_BIN ? { MIXED_DSH: "1" } : {}),
   };
-  for (const script of selected.length ? selected : suite) {
+  for (const script of scripts) {
     const child = start(script, testEnv);
     const [status] = await once(child, "exit");
     assert.equal(status, 0, script + " failed");
@@ -145,6 +167,16 @@ try {
       );
     }
   }
+}
+try {
+  const tests = selected.length ? selected : suite;
+  // Keep the synthetic model and the conversations it creates out of every
+  // other test, including tests of an unconfigured DSH account.
+  await run(
+    tests.filter((name) => name !== sessionTest),
+    false,
+  );
+  if (tests.includes(sessionTest)) await run([sessionTest], true);
 } finally {
   const done = Array.from(processes, (child) => once(child, "exit"));
   terminate();
