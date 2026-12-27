@@ -1,0 +1,76 @@
+// DSH persists sessions by session ID alone. Two workstations may have the
+// same ID (e.g. a restored backup). Keep host data separate while retaining
+// the user's browser-wide layout, shortcuts and Connect pairings.
+const scoped = (key) =>
+  key.startsWith("dsh.") &&
+  !/^dsh\.(?:layout|keybindings|connect|host)\./.test(key);
+const prefix = (host) => "dsh.host." + host + ".";
+export function hostStorage(raw, host) {
+  const scope = prefix(host);
+  const key = (k) => (scoped(String(k)) ? scope + String(k) : String(k));
+  function keys() {
+    const result = [];
+    for (let i = 0; i < raw.length; i++) {
+      const k = raw.key(i);
+      if (k === null) continue;
+      if (k.startsWith(scope)) result.push(k.slice(scope.length));
+      else if (!k.startsWith("dsh.host.") && !scoped(k)) result.push(k);
+    }
+    return result;
+  }
+  const methods = {
+    getItem: (k) => raw.getItem(key(k)),
+    setItem: (k, v) => raw.setItem(key(k), v),
+    removeItem: (k) => raw.removeItem(key(k)),
+    clear: () => keys().forEach((k) => raw.removeItem(key(k))),
+    key: (i) => keys()[i] ?? null,
+  };
+  // Only this Web document sees this view. Do not modify Storage.prototype,
+  // sessionStorage, the native DSH host or the storage of other tabs.
+  const proto = Object.getPrototypeOf(raw);
+  return new Proxy(Object.create(proto), {
+    get(target, k) {
+      if (k === "length") return keys().length;
+      if (typeof k === "symbol") return raw[k];
+      if (Object.hasOwn(methods, k)) return methods[k];
+      if (k in proto) return raw[k];
+      return methods.getItem(k) ?? undefined;
+    },
+    set(target, k, v) {
+      methods.setItem(k, v);
+      return true;
+    },
+    deleteProperty(target, k) {
+      methods.removeItem(k);
+      return true;
+    },
+    has(target, k) {
+      return k in target || methods.getItem(k) !== null;
+    },
+    ownKeys: keys,
+    getOwnPropertyDescriptor(target, k) {
+      const value = methods.getItem(k);
+      if (value !== null)
+        return { value, writable: true, enumerable: true, configurable: true };
+    },
+  });
+}
+export function bindStorage(host) {
+  const original = Object.getOwnPropertyDescriptor(window, "localStorage");
+  const view = hostStorage(window.localStorage, host);
+  Object.defineProperty(window, "localStorage", {
+    get: () => view,
+    configurable: true,
+    enumerable: true,
+  });
+  return () => {
+    if (original) Object.defineProperty(window, "localStorage", original);
+    else delete window.localStorage;
+  };
+}
+export function forgetStorage(raw, host) {
+  for (let i = raw.length - 1; i >= 0; i--) {
+    const key = raw.key(i);
+    if (key?.startsWith(prefix(host))) raw.removeItem(key);
+  }
+}

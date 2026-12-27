@@ -1,0 +1,5 @@
+*
+!dist/
+dist/*
+!dist/server.cjs
+!dist/assets.json

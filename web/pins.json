@@ -1,0 +1,78 @@
+{
+  "0.4.0-rc.1": {
+    "modules": {
+      "client-ui-brand-official": "U3twpinyj9VleqjQxiYopWZ3hFd1YxQQUPknBRpiwjE=",
+      "client-ui-chat": "iv3UqO4kFrxYncU3RJKAnAnocbtmvaEdLxkSp7tRiOM=",
+      "client-ui-workspace": "/bxzrhD9WvlLluOddE/q5ph7CDWZsn6PXBu9Qg3Q2Yc=",
+      "client-ui-conversation": "v3MG0x79FY+nvnZYeRBzfa/HSnWUbOTV61cVR4sI8kQ=",
+      "client-ui-session": "bELY7qULzNaFv6nxJYnmOx9dG3uhH2OldfAa9TBTW/I=",
+      "client-ui-session-status": "xi3bsgQ/WMD8R8tFDk0EP6YPyDQ+d3kwxHg9yAD1Uu8=",
+      "client-ui-sidebar-right": "YONLC6LF99c55u0XSMHAAWl55ivLFTpWEbZVeqm7BW4=",
+      "client-ui-dockkit": "UeQL3szlTF6msjOFEIvx44wksnbwjc7XkrOCkSj4d5I=",
+      "client-resources": "Ju/To1jvWyQb1L16xWSwvF58FE60zCorp9FDN8l29cE=",
+      "client-ui-file-drag": "H1vppt3Wmrz7DOPy29Yi2qB1SLFtYLZuAWNz5QJV1MQ=",
+      "client-ui-responsive": "sjL9PZEEx/NhUyK55edWPZZe+X211HyHmz73scs/t/c=",
+      "client-ui-context-menu": "H3Rrtr0Kxrgvcuk3cgSxVfREavFkzM5+WVncw+PD9kA=",
+      "client-ui-settings": "JySIzdGXK3BRu3W6pcnB/VHtOU+6C1Gnx1x0esEbyZg=",
+      "api-session-controller": "desBG+y7JEolp2BdAxSQ+BZKUj+7uyt617X2UfOjiI8=",
+      "api-workspace-controller": "LYZqm350+IG5fx8wfU6UjSgEgJg6izNSFxtSQELIpDo=",
+      "api-remote-access": "oWDF9sKKAmu+VpE8JqAA3B/RNpjVt5w1rQKmS2h8NfQ=",
+      "client-file-upload": "CAyJrLVZbgqvReOMgKCijSPO0wdj4Wt1QZ3CDsLbZi8=",
+      "api-remotes": "RSUEYrKkMVGXe46J760hU5A70b/Wsw+NsOBslsVAHDU=",
+      "api-gateway": "jtk83xFz4nKGuH5SjQbcbnUVlJR41Zj38JdUGKJxc9g=",
+      "typert-registry": "iesCxOTggeXytqmfa4N46IQkx5EQV1aw5ES4J5m3glA=",
+      "client-connection": "dxEdYYM8lBn8pAE6sASrb/U6vu6eDG9GMTfOIHU8USQ="
+    },
+    "integrity": "sha256-O4ipSOhkYvHv3OO8eWXeEoQly0L8eKOjRqMf+D/GDFk=",
+    "macArm64": {
+      "modules": {
+        "client-ui-brand-official": "94Wy+hn/IKOI65cX/YLgpjD5mDk3F/teGVMb6HbCGig=",
+        "client-ui-chat": "FyfV/n9IF/cXtk52ISgGbmRbkox3TqGp+i2Fyp0YM60=",
+        "client-ui-workspace": "PIF0TXWwIu+C6JqpQeOnw8Ex9oATX9dgod++RyQzfRI=",
+        "client-ui-conversation": "EtIsna3kYXkhg3Nv9oPYshLwhMCPSU5EaPj8LSlktx8=",
+        "client-ui-sidebar-right": "ejm7FY8JTDY9KF6gwBli+s4Vg8/9w+yVox/J1kLU2/8=",
+        "client-ui-dockkit": "6gLizUvKHBh20TmlQWXuXGh7CLkKnfSBFYnv9I/1qSI=",
+        "client-ui-context-menu": "kKJYGKt8v1vadYIsbuFIJLNSDsUv/xyjYpXwuXfq9ow="
+      },
+      "integrity": "sha256-MFcxsft1zKZI2kRrhB4juevmZ/epCbE2g6gHuyEauE8="
+    }
+  },
+  "0.3.0-rc.5": {
+    "modules": {
+      "client-ui-brand-official": "U3twpinyj9VleqjQxiYopWZ3hFd1YxQQUPknBRpiwjE=",
+      "client-ui-chat": "N2I3NNpusxRZv3lXWvaKhP0viraW2Eb29gDheoRfKIY=",
+      "client-ui-workspace": "P/iQV5Ik3G7qIU83kkNYDN1tavtOBAiU0HhjneETT5k=",
+      "client-ui-conversation": "gKoz8HtP27aL56VMKj1JVCOa3BbOU4ozNg1UJ7eFBD0=",
+      "client-ui-session": "bELY7qULzNaFv6nxJYnmOx9dG3uhH2OldfAa9TBTW/I=",
+      "client-ui-session-status": "phxMlAtaoZ9JvVw1Tc3VVG8E54TIORjqMIPPWsUABas=",
+      "client-ui-sidebar-right": "6GQOI8o70YIhO19B9enOfuHf2N0G3iH1Cud0VrpIjPg=",
+      "client-ui-dockkit": "PnEYXjrECE5CNf74QISHAj8EjDhn2Fx557AEUjgy7QQ=",
+      "client-resources": "Ju/To1jvWyQb1L16xWSwvF58FE60zCorp9FDN8l29cE=",
+      "client-ui-file-drag": "H1vppt3Wmrz7DOPy29Yi2qB1SLFtYLZuAWNz5QJV1MQ=",
+      "client-ui-responsive": "sjL9PZEEx/NhUyK55edWPZZe+X211HyHmz73scs/t/c=",
+      "client-ui-context-menu": "H3Rrtr0Kxrgvcuk3cgSxVfREavFkzM5+WVncw+PD9kA=",
+      "client-ui-settings": "v7CKkSvfw4HkfunTTdq3SW80ALZB4baNMY5MzyShas8=",
+      "api-session-controller": "VC5JiJsblRfAy/ke+JDqt/aYidIOowLHr72ZPuDSIOE=",
+      "api-workspace-controller": "Kbkyg9se1H8nfC0zHzKBVcYXRfrOBzVkH8hvNaVALSA=",
+      "api-remote-access": "Xtg/qtB3FqMm/F0iW8+T0FdV/Cf/xzdqE6MUYaI9g50=",
+      "client-file-upload": "CAyJrLVZbgqvReOMgKCijSPO0wdj4Wt1QZ3CDsLbZi8=",
+      "api-remotes": "Ohi5TOitmde4HUVeOsHSeoaI3aQOCl5d6YXKVxoC9lg=",
+      "api-gateway": "YmUKRvJNBcacOwMD2fWBwxM6QJGf06fd1ecRN+8gzCM=",
+      "typert-registry": "iesCxOTggeXytqmfa4N46IQkx5EQV1aw5ES4J5m3glA=",
+      "client-connection": "dxEdYYM8lBn8pAE6sASrb/U6vu6eDG9GMTfOIHU8USQ="
+    },
+    "integrity": "sha256-ONQ4GUDuV8xwXPQx8TKaD6i2k4h0QuVnlpXgBFVphao=",
+    "macArm64": {
+      "modules": {
+        "client-ui-brand-official": "94Wy+hn/IKOI65cX/YLgpjD5mDk3F/teGVMb6HbCGig=",
+        "client-ui-chat": "F1JFAiRkiRCNOyufMu5j0CpmyzwMFSSy4wg6+fdQS+k=",
+        "client-ui-workspace": "hVm1U44AHvUgZnxiFT0uMyr30O0Zhs0c5+uPU5i6nBI=",
+        "client-ui-conversation": "iY00UVJTuyhJhA6ydv0aIV9bn5L4LCmamEk7b3eyYxg=",
+        "client-ui-sidebar-right": "i0um7Ev66oZpNcnMLnbtQ+BzLv8EPezWm5vwIoAvzlc=",
+        "client-ui-dockkit": "QR6UWCRFzSnAIojYVvo1TJW5kHJHcJvSFmmAn4XgTgQ=",
+        "client-ui-context-menu": "kKJYGKt8v1vadYIsbuFIJLNSDsUv/xyjYpXwuXfq9ow="
+      },
+      "integrity": "sha256-S3zs9VH04tmxfJCuZfD6P5G8rYKzM2u5EiNteQkYccg="
+    }
+  }
+}

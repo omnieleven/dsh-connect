@@ -1,0 +1,72 @@
+# 开发与验证
+
+[English](CONTRIBUTING.md) · 简体中文
+
+使用 Node.js 24.22.3 及以上的 24.x 版本或 26.13.1 及以上版本，并安装 npm，在全新源码目录运行以下命令。Cloudflare 构建预演使用一次性注册摘要，无需登录，也不会创建或读取主机目录。
+
+```sh
+npm ci
+npm test
+npm audit
+npm run deploy -- --dry-run
+npm run test:worker
+npm run check:release
+```
+
+Worker 测试在随机回环端口上启动 Miniflare，使用临时凭据，再对自托管 Node 服务运行相同的测试。发布检查在有 Git 的情况下扫描已跟踪文件，同时核对 npm 包文件清单、已生成的 Worker 包和公开静态目录，排查私有路径、常见凭据及过期资源。分发前仍应核对实际交付的压缩包。
+
+## 浏览器测试
+
+安装匹配版本的 DSH 和 Chromium 浏览器。测试优先使用 CHROMIUM 指定的可执行文件，其次从 PATH 中查找，最后使用 Playwright 安装的浏览器。dsh 不在 PATH 时，用 DSH_BIN 指定可执行文件。通过共享目录使用 Playwright 浏览器时，设置 PLAYWRIGHT_BROWSERS_PATH 为该目录的绝对路径。
+
+```sh
+npm install -g @deepseek-ai/dsh@0.4.0-rc.1
+npm run test:browser
+```
+
+也可指定测试子集。
+
+```sh
+npm run test:browser -- scripts/app-test.js scripts/language-test.js scripts/continuity-test.js
+```
+
+测试会在临时目录为两个真实 DSH 实例创建独立的用户目录、工作区、身份和回环端口。覆盖配对、WebSocket 直连、WebRTC、加密中继、无刷新切换、脚本复用、草稿隔离、版本不匹配、取消、授权撤销和旧地址失效。应用测试验证安装清单、图标解码、双语切换、安全区、模拟键盘、后台事件和断网恢复。重新打开测试覆盖独立应用手势和排除项、断网启动、本地加密记录、重连流量和清理。Chromium 用 CDP 发送触摸输入，WebKit 和 Firefox 使用模拟事件。系统手势优先级仍需 iOS 与 Android 真机验证。
+
+混合版本测试将 `DSH_BIN` 和 `SECOND_DSH_BIN` 分别设为官方 0.4.0-rc.1 和 0.3.0-rc.5 的可执行文件路径，运行 `node scripts/e2e.js switch-test.js`，交换路径后再运行。安装 Playwright 对应浏览器及系统依赖后，可在构建完成后执行 `TEST_ENGINE=webkit node scripts/e2e.js scripts/library-test.js scripts/resume-test.js scripts/continuity-test.js`，改用 `firefox` 测试 Gecko。
+
+单独运行底层测试脚本可能签发邀请、撤销设备或修改 DSH 设置。请通过上述命令运行，确保变更只发生在临时配置中。无需调用模型。
+
+## UI 修改与 DSH 升级
+
+- 在 `ui/messages.js` 同时添加中英文词条，保持命名占位符一致。插件使用 DSH 的语言插槽。传输与状态模型使用独立于语言的标识。保留用户输入的设备和主机名。
+- 所有 DSH 客户端包锁定相同版本。检查 `web/releases.js` 和 `scripts/native.js` 的发布标识与启动流程、`web/renderer.js` 和 `web/stable.js` 的服务契约、`web/runtime.js` 的模块加载、完整性校验和释放顺序，以及 `web/storage.js` 的主机存储隔离。同步更新第三方许可声明。
+- 修改 Web 启动地址、作用域、Service Worker 或虚拟地址时，用真实旧配对做升级测试。不要将邀请或认证响应写入 Cache Storage。验证预览过期、认证拒绝、移除主机和更改预览偏好。
+- 共享 UI 放在 `ui/`。新配置应补充测试与中英文指南。要打入插件包的文件需在 package.json 中逐一列出。不要提交凭据、私有主机状态、个人域名、本机路径和含有个人信息的截图。
+
+## 分发前检查
+
+在完整的干净检出目录运行 `npm run check:release -- --history --deny-file /path/outside/checkout/deny.txt`。把私有域名、用户和设备名、环境标识、部署名等每项一行放在项目外的私有文本文件里。不要将敏感凭据或该文件提交到项目。历史检查会覆盖引用和所有 Git 对象，包括不可达对象。还需复查实际导出的源码、插件包和 Web 构建内容，并将下载文件与发布的校验值进行比对。
+
+## 校验启动模块
+
+用两个受支持的 DSH 发行版分别做锁定版本的干净安装。运行 `node scripts/check-native.js PATH_A PATH_B`，两个参数指向各自的 `node_modules/@deepseek-ai` 目录。脚本直接读取发布的浏览器包。引入新版本时先审查服务接口、消息锚点、插件插槽、源码映射尾注和启动模块列表。确认兼容后再更新版本限制，加 `--write` 重新生成两套摘要。不要从运行中的主机生成可信摘要。
+
+校验 Desktop 时，先核对官方安装包并在独立于用户数据的位置提取内置模块。分别传入每个版本的 `@deepseek-ai` 目录。
+
+```sh
+node scripts/check-native.js NPM_A NPM_B --mac-arm64 DESKTOP_A --mac-arm64 DESKTOP_B
+```
+
+脚本逐一对比对应版本的 Desktop 和 npm 内容，只接受自动生成的 CSS 前缀一一替换，同时验证组合脚本、压缩缓存和拒绝混合构建的行为。写入摘要时提供全部四组文件。浏览器运行时始终按精确字节校验。
+
+## 恢复性能
+
+使用 `npm run test:browser -- scripts/reading-test.js` 在两台临时主机间验证自动字号、跟随主机、离线调整、主机切换和重连。窄屏测试覆盖 320 px、22 px 正文、长标题、长链接、代码、列表、键盘视口变化、阅读位置和大屏布局。安装匹配的 Playwright WebKit 后，可用 `TEST_ENGINE=webkit` 运行会话测试。系统行为另需真机检查。
+
+`npm run test:browser -- scripts/library-test.js` 会导入七条合成会话，断网前只打开其中两条，验证清空 Cache Storage 后离线启动、冷启动与后台断线时的侧栏切换、再次断网启动和同步过程中断线再连接。测试会比对连接前后的会话服务和原生滚动容器。最后在浏览器联网时延迟主机首次回复，测量首个本地会话的显示时间，并验证认证前可在侧栏切换。
+
+用 `npm run test:browser -- scripts/paging-test.js` 导入 116 轮对话，从靠近开头的位置离线阅读，滚动后重连并再次离线启动。自动分页、跳转加载和插件重新排版后都应保留阅读位置。
+
+用 `npm run test:browser -- scripts/continuity-test.js` 将合成的多轮对话导入临时 DSH，不请求模型。测试覆盖连接探测、断线后保留草稿与输入框、两次离线启动、继续滚动、两种历史增量和撤销。可在 Performance API 中查看 `dsh-connect:` 前缀的 `boot`、`cache-index`、`cache-verified`、`cache-modules`、`cached`、`cache-position`、`dial`、`socket`、`handshake`、`authorized`、`manifest`、`modules`、`plugins`、`generation`、`history`、`restored`、`live` 与 `resumed`。这些标记仅在页面本地记录时间，不含会话标识。新连接可用时，当前历史仍可能正在传输，应单独测量。
+
+测试还会分别延迟两个连接的响应，验证原连接迟到和失效时都只有一条通道接手应用流量。标记 `probe-slow`、`probe-kept` 和 `probe-replaced` 分别表示等待回应、保留原连接与备用连接接手。

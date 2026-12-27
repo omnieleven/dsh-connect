@@ -1,0 +1,56 @@
+// Only our own messages are localized here. Child processes retain their
+// native settings and the output of "list" remains machine-readable JSON.
+import { resolve } from "node:path";
+export function commandLanguage(env = process.env) {
+  const tag =
+    env.DSH_CONNECT_LANG ||
+    env.LC_ALL ||
+    env.LC_MESSAGES ||
+    env.LANG ||
+    Intl.DateTimeFormat().resolvedOptions().locale;
+  return /^zh(?:[_.@-]|$)/i.test(tag) ? "zh" : "en";
+}
+export const configDir = resolve(
+  process.env.CONNECT_DIR || resolve(import.meta.dirname, "..", ".private"),
+);
+export const text = (en, zh) => (commandLanguage() === "zh" ? zh : en);
+export function report(message) {
+  console.error("DSH Connect · " + message);
+  process.exitCode = 1;
+}
+export function help() {
+  return [
+    text("Manage a DSH Connect host", "管理 DSH Connect 主机"),
+    "",
+    "node manage.js init [URL] [NAME]       " +
+      text("Create a host or refresh its DSH patch", "创建主机或刷新 DSH 补丁"),
+    "node manage.js set FIELD VALUE         " +
+      text(
+        "Update a setting and restart the host to apply",
+        "更改配置，重启主机后生效",
+      ),
+    "node manage.js invite [--no-print]     " +
+      text(
+        "Issue a single-use pairing link and QR code",
+        "生成一次性配对链接和二维码",
+      ),
+    "node manage.js list                    " +
+      text("List authorized devices as JSON", "以 JSON 列出授权设备"),
+    "node manage.js revoke KEY|invite|all   " +
+      text(
+        "Revoke one device, the invite, or all access",
+        "撤销指定设备、未使用的邀请或全部授权",
+      ),
+    "",
+    text("Fields", "配置项") +
+      "   url · relay · direct · name · rtc (on/off) · stun",
+    text(
+      "Use CONNECT_DIR for a separate private directory.",
+      "用 CONNECT_DIR 指定独立的私有目录。",
+    ),
+    text(
+      "Set DSH_CONNECT_LANG to zh or en for command output.",
+      "将 DSH_CONNECT_LANG 设为 zh 或 en 可切换命令行语言。",
+    ),
+  ].join("\n");
+}

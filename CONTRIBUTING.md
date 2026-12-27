@@ -1,0 +1,70 @@
+# Development and verification
+
+English · [简体中文](CONTRIBUTING.zh-CN.md)
+
+Run the following from a clean source tree with Node.js 24.22.3+ on 24.x or 26.13.1+ and npm. The Cloudflare dry run uses a disposable registration hash. It needs no login and does not create or open a host directory.
+
+```sh
+npm ci
+npm test
+npm audit
+npm run deploy -- --dry-run
+npm run test:worker
+npm run check:release
+```
+
+The Worker test starts Miniflare with a random loopback port and an ephemeral credential. The same checks then run against the self-hosted Node server. The release check inspects tracked files when Git is available, the npm file list, the Worker bundle when present, and the public directory. It checks for private paths, recognizable credentials and stale assets. Review the actual archives before distribution.
+
+Before distributing files, run `npm run check:release -- --history --deny-file /path/outside/checkout/deny.txt` on a complete checkout. Use a private text file with one local marker per line. Include private domains, user and device names, machine-specific identifiers and deployment names. Keep credentials and the file itself out of the project. The history check includes refs and Git objects, even unreachable ones. Inspect the actual exported tree, package contents and generated Web assets as well. Compare downloaded archives with the release checksums.
+
+## Browser suite
+
+Install the matching DSH version and a Chromium browser. The suite uses CHROMIUM when set, then searches PATH, then uses Playwright’s browser. Set DSH_BIN to the executable if dsh is outside PATH. When using a Playwright installation with a shared browser directory, pass its absolute path in PLAYWRIGHT_BROWSERS_PATH. Run from a clean checkout with no user profile in the test directory.
+
+```sh
+npm install -g @deepseek-ai/dsh@0.4.0-rc.1
+npm run test:browser
+```
+
+For a smaller run, select named scripts from the suite.
+
+```sh
+npm run test:browser -- scripts/app-test.js scripts/language-test.js scripts/continuity-test.js
+```
+
+The runner starts two real DSH instances with temporary home directories, workspaces, identities, and loopback ports. It checks pairing, direct WebSocket and WebRTC transports, encrypted relay, host switching without navigation, script reuse, isolated drafts, version mismatch, cancellation, authorization, revocation, and stale connection URLs. The app checks cover the manifest, icon decoding, bilingual UI, safe areas, simulated keyboard and background events, and offline recovery. The reopen test checks standalone edge gestures and exclusions, offline startup, encrypted records, byte counts on a warm connection and cleanup. Chromium uses CDP touch input. WebKit and Firefox use synthetic touch events. These do not test the OS gesture recognizer.
+
+For mixed releases, set `DSH_BIN` and `SECOND_DSH_BIN` to separate official 0.4.0-rc.1 and 0.3.0-rc.5 executables. Run `node scripts/e2e.js switch-test.js`, then swap the paths. After a build, `TEST_ENGINE=webkit node scripts/e2e.js scripts/library-test.js scripts/resume-test.js scripts/continuity-test.js` exercises the reopen test with Playwright WebKit. Substitute `firefox` for Gecko. Install the selected Playwright engine and its system libraries first.
+
+The individual browser scripts may issue invites, revoke devices and update DSH settings. Run them through the runner to keep these changes in temporary profiles. No model calls are needed.
+
+## Changing the UI or DSH version
+
+- Add both languages in `ui/messages.js` with matching named placeholders. Use DSH's locale slot in the plugin. Keep transport and model states independent of language. Keep user-supplied device and host names intact.
+- Keep all DSH client packages on the same version. Check the release identifier and bootstrap in `web/releases.js` and `scripts/native.js`, service contracts in `web/renderer.js` and `web/stable.js`, module loading, integrity and disposal order in `web/runtime.js`, and host-specific keys in `web/storage.js`. Update third-party notices.
+- Changes to the Web start URL, scope, service worker or virtual URL handling need an upgrade test with a real prior pairing. Keep invitations and private responses out of Cache Storage. Test expiry, refusal, removal and the local preview preference.
+- Keep the shared UI in `ui/`. Include tests and both language guides for new settings. List any files intended for the plugin archive explicitly in package.json. Never commit credentials, private host state, personal domains, machine paths or screenshots containing private data.
+
+## Checking startup modules
+
+Run `node scripts/check-native.js PATH_A PATH_B` with the `node_modules/@deepseek-ai` directories from clean, version-locked installations of the two supported DSH releases. The check reads their published browser bundles. To support a new release, review the service contracts, native message keys, slot registrations, source map trailer and startup module list. Only then update the version checks and regenerate both profiles with `--write`. Never derive pins from a running host.
+
+For the Desktop variants, verify the vendor archives and extract their bundled packages away from user data. Supply each `@deepseek-ai` directory separately.
+
+```sh
+node scripts/check-native.js NPM_A NPM_B --mac-arm64 DESKTOP_A --mac-arm64 DESKTOP_B
+```
+
+The verifier compares the Desktop files against the corresponding npm sources, allowing only a one-to-one substitution of generated CSS prefixes. It tests the combined script, its compressed cache and rejection of mixed builds. Supply all four roots when writing new pins. Browser verification always uses exact bytes.
+
+## Measuring recovery
+
+Run `npm run test:browser -- scripts/reading-test.js` with two temporary hosts. Check automatic size, host preference, offline edits, host switches and reconnection. The narrow fixture covers 320 px, 22 px text, a long title and URL, code, lists, keyboard viewport changes, the message anchor and wide layout. Set `TEST_ENGINE=webkit` for the chat tests with a compatible Playwright WebKit installation. Use a real phone separately to check OS behaviors.
+
+Run `npm run test:browser -- scripts/library-test.js` to open two of seven synthetic chats, evict Cache Storage, switch in the sidebar on both cold and warm starts, restart offline, then interrupt the first authenticated handoff. It checks that DSH keeps its session service and scroll element. A final launch with the browser online holds the first reply, measures time to the first cached conversation and verifies that the sidebar works before authentication.
+
+Run `npm run test:browser -- scripts/paging-test.js` to open a 116-turn import, read near the start, scroll offline, reconnect and restart offline. The saved row must survive automatic paging, the jump loader and the final plugin layout.
+
+Run `npm run test:browser -- scripts/continuity-test.js` for a synthetic multi-turn DSH import with no model. It checks a live probe, transport loss, retained editor and draft, two offline launches, reading position changes, both forms of incremental history and revocation. Inspect the Performance API entries named `dsh-connect:boot`, `cache-index`, `cache-verified`, `cache-modules`, `cached`, `cache-position`, `dial`, `socket`, `handshake`, `authorized`, `manifest`, `modules`, `plugins`, `generation`, `history`, `restored`, `live` and `resumed` (all prefixed with `dsh-connect:`). They are local timing marks and contain no session identifiers. A generation can establish before the current history window arrives. Measure those milestones separately.
+
+The same test holds frames on both sockets to exercise a late original and a silent one. The marks `probe-slow`, `probe-kept` and `probe-replaced` distinguish a delayed probe, cancellation of the replacement, and a successful handoff.
