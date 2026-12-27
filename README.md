@@ -10,6 +10,8 @@ Use the same DeepSeek Harness Web interface on a phone or computer. Pair a trust
 
 > An invite grants full DSH owner access, including files and terminal commands. Trust the Web publisher, all paired hosts and all loaded plugins. Start with an isolated host. [Read the security model](SECURITY.md).
 
+> **Install the verified .tgz from GitHub Releases.** The unscoped name `dsh-connect` on npm belongs to a different project. Use a local file path when adding the plugin to DSH.
+
 ## Choose your host
 
 - **Existing DeepSeek Harness Desktop**. Follow the [Desktop guide](DESKTOP.md) to keep your sessions and devices. Use the Cloudflare or [Node server](#self-hosting-and-connectivity) steps below for a new Web deployment. Skip the standalone host commands. Desktop runs the plugin inside the existing profile.

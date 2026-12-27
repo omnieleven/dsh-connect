@@ -6,6 +6,8 @@ DSH Connect 是采用 [MIT 许可](LICENSE) 的非官方自托管项目，与 De
 
 通过浏览器连接自己的 DeepSeek Harness 主机。当前为 0.7.0，Web 使用 DeepSeek Harness 0.4.0-rc.1，支持官方 0.4.0-rc.1 和 0.3.0-rc.5 主机。需要 Node.js 24.22.3 及以上的 24.x 版本或 26.13.1 及以上版本、npm 和支持 Service Worker、WebSocket 的现代浏览器。主机和所加载的所有 DSH 插件均须可信。首次配对授予完整主机操作权限，请先在隔离环境试用。
 
+> **请下载GitHub Releases 中的  .tgz 插件包并核对校验值。** npm 上不带作用域的 `dsh-connect` 属于另一个项目。请用本地文件路径安装。
+
 ## 先选择主机类型
 
 - **已经在用 DeepSeek Harness Desktop**　请按 [Desktop 接入指南](DESKTOP.zh-CN.md) 把插件装入现有配置，继续使用原会话和已配对设备。首次部署只需完成下方 Cloudflare 或 Node 的 Web 和中继步骤，跳过独立主机启动命令。

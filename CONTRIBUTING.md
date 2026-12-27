@@ -68,3 +68,9 @@ Run `npm run test:browser -- scripts/paging-test.js` to open a 116-turn import, 
 Run `npm run test:browser -- scripts/continuity-test.js` for a synthetic multi-turn DSH import with no model. It checks a live probe, transport loss, retained editor and draft, two offline launches, reading position changes, both forms of incremental history and revocation. Inspect the Performance API entries named `dsh-connect:boot`, `cache-index`, `cache-verified`, `cache-modules`, `cached`, `cache-position`, `dial`, `socket`, `handshake`, `authorized`, `manifest`, `modules`, `plugins`, `generation`, `history`, `restored`, `live` and `resumed` (all prefixed with `dsh-connect:`). They are local timing marks and contain no session identifiers. A generation can establish before the current history window arrives. Measure those milestones separately.
 
 The same test holds frames on both sockets to exercise a late original and a silent one. The marks `probe-slow`, `probe-kept` and `probe-replaced` distinguish a delayed probe, cancellation of the replacement, and a successful handoff.
+
+## GitHub Releases
+
+Update `.github/release/notes.md` for the next stable version. Start it with `# DSH Connect vMAJOR.MINOR.PATCH` and set the matching version in the package and lockfile. After review, push the matching Git tag. The Release workflow tests the tagged code, performs a Cloudflare dry run, and builds the plugin, source ZIP, static site ZIP and `SHA256SUMS`. A separate job checks the tag and files, uploads them to a draft, downloads them again and publishes only after verification. It never deploys a site or publishes to npm.
+
+For a tag that predates the workflow, run **Actions → Release → Run workflow** on the default branch with the existing tag. Supply the SHA-256 of an independently reviewed `SHA256SUMS` to require byte-for-byte agreement. Retries leave published assets untouched. The workflow will stop if a draft or any file fails validation.

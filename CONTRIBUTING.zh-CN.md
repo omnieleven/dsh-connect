@@ -70,3 +70,9 @@ node scripts/check-native.js NPM_A NPM_B --mac-arm64 DESKTOP_A --mac-arm64 DESKT
 用 `npm run test:browser -- scripts/continuity-test.js` 将合成的多轮对话导入临时 DSH，不请求模型。测试覆盖连接探测、断线后保留草稿与输入框、两次离线启动、继续滚动、两种历史增量和撤销。可在 Performance API 中查看 `dsh-connect:` 前缀的 `boot`、`cache-index`、`cache-verified`、`cache-modules`、`cached`、`cache-position`、`dial`、`socket`、`handshake`、`authorized`、`manifest`、`modules`、`plugins`、`generation`、`history`、`restored`、`live` 与 `resumed`。这些标记仅在页面本地记录时间，不含会话标识。新连接可用时，当前历史仍可能正在传输，应单独测量。
 
 测试还会分别延迟两个连接的响应，验证原连接迟到和失效时都只有一条通道接手应用流量。标记 `probe-slow`、`probe-kept` 和 `probe-replaced` 分别表示等待回应、保留原连接与备用连接接手。
+
+## GitHub Release
+
+在 `.github/release/notes.md` 更新稳定版说明，以 `# DSH Connect v主版本.次版本.修订号` 开头，同步更新软件包和锁文件中的版本。审查完成后推送同版本的 Git 标签。Release 工作流会在标签对应的代码上运行测试和 Cloudflare 部署预演，生成插件、源码 ZIP、静态网站 ZIP 与 `SHA256SUMS`。独立发布任务检查标签和文件，上传到草稿后重新下载，校验通过才公开。此流程不会部署站点或发布到 npm。
+
+如果标签早于工作流，可在默认分支通过 **Actions → Release → Run workflow** 填入已有标签。填写独立审核过的 `SHA256SUMS` 的 SHA-256 后，流程会要求构建结果逐字节相同。重试不会覆盖已经发布的文件。草稿或附件校验失败时，流程会停止。

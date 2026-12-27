@@ -39,6 +39,10 @@ for (const item of Object.values(lock.packages)) {
 
 const source = new Set([
   ".github/workflows/checks.yml",
+  ".github/workflows/release.yml",
+  ".github/release/notes.md",
+  ".github/release/package.py",
+  ".github/release/publish.sh",
   ".gitignore",
   "package-lock.json",
   "package.json",
