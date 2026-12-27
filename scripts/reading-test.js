@@ -191,11 +191,11 @@ async function smallPhone() {
   same(position, await seat(page));
   await keyboard(false);
   same(position, await seat(page));
-  // Opening an imported session can normalize its original title. Compare
-  // the actual DSH model across the restart, including the full stored title.
+  // The importer's 80-byte limit fits 26 of these three-byte characters.
+  // Verify the full native title survives separately from the elided label.
   const current = await selection();
-  assert(current.id && current.title?.length >= 20);
-  assert(title.startsWith(current.title));
+  assert(current.id);
+  assert.equal(current.title, title.slice(0, 26));
   await reopen("设备 B");
   await metrics(22, 16, false);
   same(position, await seat(page));

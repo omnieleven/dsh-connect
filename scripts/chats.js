@@ -178,6 +178,10 @@ export async function sample(
   assert.equal(answer.skipped, 0);
   assert.equal(answer.ids.length, 1);
   const sessionId = answer.ids[0];
+  // The 0.3 and 0.4 importers keep at most 80 UTF-8 bytes, ending at a
+  // code point boundary. Compare the full stored title, even for Chinese.
+  const { read } = new TextEncoder().encodeInto(title, new Uint8Array(80));
+  const importedTitle = title.slice(0, read).trimEnd();
   // DSH coalesces list requests. An in-flight refresh can predate the import.
   // Wait for both native indexes to settle and open in the same browser turn.
   // An extra round trip here could let a late startup refresh remove the row.
@@ -198,7 +202,7 @@ export async function sample(
       if (open) dshTest.get("uiWorkspace").openSession(sessionId);
       return true;
     },
-    { sessionId, title, open },
+    { sessionId, title: importedTitle, open },
     {
       polling: 350,
       timeout: 20000,
