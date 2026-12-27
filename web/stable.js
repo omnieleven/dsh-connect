@@ -75,3 +75,52 @@ export function resident(id, plugin) {
     },
   };
 }
+
+// Loading each official dictionary invalidates all visible message rows.
+// Notify React once after a graph expansion. Controllers still receive every
+// update and the user can keep scrolling during link establishment.
+export function notifications() {
+  const waiting = new Set();
+  let batch = false,
+    expanding = false;
+  const gate = {
+    begin(hasWorkspace) {
+      batch = true;
+      expanding = hasWorkspace;
+    },
+    end() {
+      expanding = batch = false;
+      const pending = [...waiting];
+      waiting.clear();
+      for (const fn of pending) fn();
+    },
+    // React also reads external snapshots during unrelated renders. While
+    // expanding an existing view, keep its last dictionary revision stable.
+    // Otherwise every arriving dictionary gives every message new labels.
+    locale(source) {
+      let snapshot;
+      return {
+        bind: source.bind.bind(source),
+        getSnapshot() {
+          if (!expanding || !snapshot) snapshot = source.getSnapshot();
+          return snapshot;
+        },
+        subscribe(fn) {
+          // A row mounted after the last change needs the final revision too.
+          if (expanding) waiting.add(fn);
+          return gate.listen((next) => source.subscribe(next), fn);
+        },
+      };
+    },
+    listen(subscribe, fn, root = false) {
+      const off = subscribe(() =>
+        (root ? expanding : batch) ? waiting.add(fn) : fn(),
+      );
+      return () => {
+        waiting.delete(fn);
+        off();
+      };
+    },
+  };
+  return gate;
+}

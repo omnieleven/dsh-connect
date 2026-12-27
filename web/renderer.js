@@ -1,5 +1,6 @@
 // Use DSH's renderer at all times, including the gap between two live session
 // providers. During that gap the shell has no current session or permissions.
+import { notifications } from "./stable.js";
 import { createElement, useState, useEffect } from "react";
 import { SlotRegistry as BaseSlots } from "@deepseek-ai/dsh-client-ui-renderer/src/client/registry.ts";
 import { createSlotRenderer } from "@deepseek-ai/dsh-client-ui-renderer/src/client/scoped-slots.tsx";
@@ -86,49 +87,11 @@ function steady(host, gate) {
     get() {
       const raw = host.locale;
       if (!raw) return;
-      if (!locales.has(raw))
-        locales.set(raw, {
-          bind: raw.bind.bind(raw),
-          getSnapshot: () => raw.getSnapshot(),
-          subscribe: (fn) => gate.subscribe(raw, fn),
-        });
+      if (!locales.has(raw)) locales.set(raw, gate.locale(raw));
       return locales.get(raw);
     },
   });
   return resultHost;
-}
-// Loading each official dictionary invalidates all visible message rows.
-// Notify React once after a graph expansion. Controllers still receive every
-// update and the user can keep scrolling during link establishment.
-function notifications() {
-  const waiting = new Set();
-  let batch = false,
-    expanding = false;
-  const gate = {
-    begin(hasWorkspace) {
-      batch = true;
-      expanding = hasWorkspace;
-    },
-    end() {
-      expanding = batch = false;
-      const pending = [...waiting];
-      waiting.clear();
-      for (const fn of pending) fn();
-    },
-    subscribe(source, fn) {
-      return gate.listen((next) => source.subscribe(next), fn);
-    },
-    listen(subscribe, fn, root = false) {
-      const off = subscribe(() =>
-        (root ? expanding : batch) ? waiting.add(fn) : fn(),
-      );
-      return () => {
-        waiting.delete(fn);
-        off();
-      };
-    },
-  };
-  return gate;
 }
 // Skip mounting the welcome panel for a few frames when a local DSH
 // workspace is already opening. A blocked database must not hide the UI.

@@ -497,6 +497,7 @@ test("ordinary synced settings never replace the plugin graph", () => {
 
 import { messages } from "./ui/messages.js";
 import { modes } from "./ui/model.js";
+import { notifications } from "./web/stable.js";
 import { browserLanguage, languageKey } from "./web/language.js";
 import { commandLanguage } from "./scripts/cli.js";
 import { installAdmin, pendingInvite, revokeInvite } from "./admin.js";
@@ -504,6 +505,63 @@ import { readFileSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { offlinePage } from "./web/offline.js";
 import { assetBody } from "./routes.js";
+
+test("a mounted conversation sees just the final dictionary revision on handoff", () => {
+  const gate = notifications();
+  const listeners = new Set();
+  let current = { revision: 1 };
+  const source = {
+    prefix: "dsh",
+    bind(key) {
+      return this.prefix + key;
+    },
+    getSnapshot: () => current,
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+  const next = () => {
+    current = { revision: current.revision + 1 };
+    for (const fn of listeners) fn();
+  };
+  const view = gate.locale(source);
+  assert.equal(view.bind(".chat"), "dsh.chat");
+  const seen = [];
+  const off = view.subscribe(() => seen.push(view.getSnapshot().revision));
+  next();
+  const before = view.getSnapshot();
+  gate.begin(true);
+  for (let i = 0; i < 20; i++) {
+    next();
+    assert.equal(view.getSnapshot(), before);
+  }
+  let late,
+    removed = false;
+  const cancel = view.subscribe(() => {
+    removed = true;
+  });
+  const release = view.subscribe(() => {
+    late = view.getSnapshot();
+  });
+  cancel();
+  assert.equal(source.getSnapshot().revision, 22);
+  assert.deepEqual(seen, [2]);
+  gate.end();
+  assert.deepEqual(seen, [2, 22]);
+  assert.equal(late, current);
+  assert(!removed);
+  release();
+  next();
+  assert.deepEqual(seen, [2, 22, 23]);
+  gate.begin(false);
+  next();
+  assert.equal(view.getSnapshot(), current);
+  gate.end();
+  assert.deepEqual(seen, [2, 22, 23, 24]);
+  off();
+  assert.equal(listeners.size, 0);
+});
 
 test("DSH translations cover both locales, routes, modes and connection failures", () => {
   const { zh, en } = messages;
