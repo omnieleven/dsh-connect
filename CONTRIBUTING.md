@@ -74,3 +74,13 @@ The same test holds frames on both sockets to exercise a late original and a sil
 Update `.github/release/notes.md` for the next stable version. Start it with `# DSH Connect vMAJOR.MINOR.PATCH` and set the matching version in the package and lockfile. After review, push the matching Git tag. The Release workflow tests the tagged code, performs a Cloudflare dry run, and builds the plugin, source ZIP, static site ZIP and `SHA256SUMS`. A separate job checks the tag and files, uploads them to a draft, downloads them again and publishes only after verification. It never deploys a site or publishes to npm.
 
 For a tag that predates the workflow, run **Actions → Release → Run workflow** on the default branch with the existing tag. Supply the SHA-256 of an independently reviewed `SHA256SUMS` to require byte-for-byte agreement. Retries leave published assets untouched. The workflow will stop if a draft or any file fails validation.
+
+## npm distribution
+
+The GitHub tarball keeps its original package ID for existing file-based installations. The unscoped npm registry name belongs to a different project. Never resolve that name from the registry. The **npm bundle** workflow derives a separate scoped package from the GitHub repository owner and the reviewed release tarball. The profile layer points to a local module with the original DSH client ID. There is no dependency on the unscoped registry package.
+
+1. In **Actions → npm bundle**, select the default branch, enter a published tag and leave `publish_sha256` empty. Review the artifact and checksum. The two Web profile jobs verify install, bundle activation, removal and preservation of user overrides. This run has no npm publish permission.
+2. Configure [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) on the scoped package for your repository and the filename `publish.yml`. No GitHub environment or stored npm token is required by the workflow. If an initial publication is required to create the package, the scope owner can use an authenticated npm CLI to publish the verified scoped tarball with `npm publish ./OWNER-dsh-connect-VERSION.tgz --access public --ignore-scripts`. Check the identity and digest first. Never send a token or one-time code to another person.
+3. For a trusted publication, run the same workflow with the exact SHA-256 of the scoped tarball in `publish_sha256`. Only the final job can request an OIDC token. It rejects a digest mismatch and checks the npm registry integrity before completing. A matching version already on npm is left alone.
+
+npm publication and DSH Discover catalog listings are independent. A registry package is installable by its full scoped name after publication. Discover reads separately configured indexes.

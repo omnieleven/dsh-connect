@@ -76,3 +76,13 @@ node scripts/check-native.js NPM_A NPM_B --mac-arm64 DESKTOP_A --mac-arm64 DESKT
 在 `.github/release/notes.md` 更新稳定版说明，以 `# DSH Connect v主版本.次版本.修订号` 开头，同步更新软件包和锁文件中的版本。审查完成后推送同版本的 Git 标签。Release 工作流会在标签对应的代码上运行测试和 Cloudflare 部署预演，生成插件、源码 ZIP、静态网站 ZIP 与 `SHA256SUMS`。独立发布任务检查标签和文件，上传到草稿后重新下载，校验通过才公开。此流程不会部署站点或发布到 npm。
 
 如果标签早于工作流，可在默认分支通过 **Actions → Release → Run workflow** 填入已有标签。填写独立审核过的 `SHA256SUMS` 的 SHA-256 后，流程会要求构建结果逐字节相同。重试不会覆盖已经发布的文件。草稿或附件校验失败时，流程会停止。
+
+## npm 分发
+
+GitHub 安装包为已有的文件依赖保留原模块名。npm 上的不带作用域同名包属于其他项目，请勿通过该名称从注册表安装。**npm bundle** 工作流根据仓库所有者和已审核的 GitHub 安装包构建带作用域的新包。组合包内的补丁指向本地模块，保留原 DSH 客户端标识，不依赖注册表上的同名包。
+
+1. 在 **Actions → npm bundle** 选择默认分支，输入已发布的标签，留空 `publish_sha256`。下载并检查生成的包和校验文件。两个 Web 配置任务验证安装、组合包启用、卸载和用户补丁保留。此运行没有 npm 发布权限。
+2. 在该包的 npm 设置中为当前仓库配置 [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)，工作流文件名填 `publish.yml`。流程无需指定 GitHub Environment 或保存 npm 令牌。若首次创建包需要先发布，可由该作用域所有者核对身份及校验值后，在已登录的环境执行 `npm publish ./OWNER-dsh-connect-VERSION.tgz --access public --ignore-scripts`，替换为已验证的带作用域安装包。不要向他人发送令牌或一次性验证码。
+3. 使用可信发布时，在同一工作流的 `publish_sha256` 中填入带作用域安装包的完整 SHA-256。仅最后的发布任务能申请 OIDC 令牌。摘要不匹配时停止，发布后核对注册表完整性信息。相同版本内容一致时跳过重复发布。
+
+npm 发布后可通过完整的带作用域包名安装。DSH 的「发现」读取单独配置的插件索引，是否收录取决于所用索引。

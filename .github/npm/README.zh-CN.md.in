@@ -1,0 +1,35 @@
+# DSH Connect
+
+[English](README.md) · [项目与部署指南](@@REPO@@/blob/@@TAG@@/README.zh-CN.md) · [安全模型](SECURITY.zh-CN.md)
+
+用手机或浏览器连接可信的 DeepSeek Harness 主机。本包安装主机端 DSH 组合包和设置界面。Web 应用与端到端加密中继单独部署。配对设备拥有主机的完整操作权限，包括文件和终端命令。
+
+## 安装
+
+先停止现有主机并备份配置和私有目录。首次试用建议使用独立测试配置。以下以 Web 为例。使用 Desktop 时，请调用 Desktop 自带的 CLI 并选择已有的 `desktop` 配置，避免另起一台主机。
+
+```sh
+dsh plugin --profile web add @@PACKAGE@@@@VERSION_SUFFIX@@
+```
+
+请使用完整的带作用域包名，npm 上的不带作用域同名包属于其他项目。DSH 会自动加载本包的补丁。从原版文件依赖升级时，请先停机，仅移除旧 Connect 补丁与旧依赖，保留原私有目录、配对记录和浏览器入口。
+
+## 连接主机
+
+先设置管理脚本路径，以下为 Web 配置示例。使用默认 Desktop 配置时，将 `web` 换成 `desktop`。
+
+```sh
+MANAGE="@@MANAGE@@"
+```
+
+1. 将 `CONNECT_DIR` 设为项目与软件包目录外的私有目录绝对路径。Web 版可在启动环境中导出，或写入 `${DSH_HOME:-$HOME/.dsh}/.env`。Desktop 版可写入原 Desktop 配置目录中的 `.env`。管理终端也要导出相同路径。不要将注册密钥写入共享配置文件。主机未配置时，本组合包保持停用。
+2. 已有主机继续使用原目录，无需重新初始化。首次部署请先阅读[部署指南](@@REPO@@/blob/@@TAG@@/README.zh-CN.md)。为已有中继添加新主机时，在私有环境中提供对应的 `RELAY_SECRET`，运行一次 `node "$MANAGE" init https://app.example.org Studio`，将示例地址换成自己的 Web 入口。初始化后移除环境变量中的密钥。中继独立部署时，另执行 `node "$MANAGE" set relay wss://relay.example.org` 指向实际中继。
+3. 启动原 DSH 配置，再生成一次性邀请。
+
+```sh
+node "$MANAGE" invite --no-print
+```
+
+私有目录会生成 `invite.txt` 与 `pair.png`。核对指纹，配对完成后删除这两个文件。切勿公开邀请、注册密钥或私有目录。
+
+卸载时先停机，在原环境运行 `dsh plugin --profile web remove @@PACKAGE@@`，私有目录请另行保管或停用。参见[兼容版本](@@REPO@@/blob/@@TAG@@/RELEASE.zh-CN.md)和 [Desktop 指南](@@REPO@@/blob/@@TAG@@/DESKTOP.zh-CN.md)。该指南中的手动补丁只适用于原版不带作用域的文件安装包。
