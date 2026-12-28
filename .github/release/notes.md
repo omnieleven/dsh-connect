@@ -4,7 +4,7 @@ Fixed the unresponsive **New session** button and brand shortcut in a populated 
 
 Switching hosts no longer waits for a close acknowledgement from the previous connection. A lost reply could block the next workspace even after authentication.
 
-Update the Web client at the same origin. Existing hosts and pairings keep working. Installed apps check for updates in the background when opened online. Reopen after the download to use the new client. If the old version is still open, close all tabs and windows for the site and reopen it. Keep website data intact. Private browsing can discard pairings and offline files when the last window closes.
+Update the Web client at the same origin. Existing hosts and pairings keep working. Installed apps check for updates in the background when opened online. The page and the activating Service Worker now share one cache write for the startup files. Reopen after the download to use the new client. If the old version is still open, close all tabs and windows for the site and reopen it. Keep website data intact. Private browsing can discard pairings and offline files when the last window closes.
 
 Supported DSH hosts are **0.4.0-rc.1** and **0.3.0-rc.5**. See `RELEASE.md` in the source archive.
 
@@ -16,7 +16,7 @@ Supported DSH hosts are **0.4.0-rc.1** and **0.3.0-rc.5**. See `RELEASE.md` in t
 
 切换主机时，浏览器会在本地完成旧连接的关闭。即使旧主机的关闭回执丢失，新主机也可以继续加载工作区。
 
-只需更新 Web 客户端。现有主机和配对可以继续使用。请保留原站点地址。主屏幕应用会在联网打开时后台检查更新，下载完成后重新打开即可。如果仍显示旧版，请关闭该站点的所有标签页和窗口，再重新打开。无需清除网站数据。无痕浏览可能在最后一个窗口关闭时丢弃配对和离线文件。
+只需更新 Web 客户端。现有主机和配对可以继续使用。请保留原站点地址。主屏幕应用会在联网打开时后台检查更新。更新时，页面和 Service Worker 共用一次启动文件缓存写入，避免重复存储。下载完成后重新打开即可。如果仍显示旧版，请关闭该站点的所有标签页和窗口，再重新打开。无需清除网站数据。无痕浏览可能在最后一个窗口关闭时丢弃配对和离线文件。
 
 兼容 **0.4.0-rc.1** 和 **0.3.0-rc.5** 主机。详见源码包中的 `RELEASE.zh-CN.md`。
 

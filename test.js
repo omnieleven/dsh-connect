@@ -1589,6 +1589,92 @@ test("automatic direct probes stay enabled and recover their full window after t
   assert.equal(map.size, 0);
 });
 
+test(
+  "worker activation and a newly claimed tab share one startup cache write",
+  { timeout: 5000 },
+  async (t) => {
+    const start = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    const handlers = new Map();
+    let rows = [];
+    let writes = 0;
+    const contents = "public";
+    const integrity =
+      "sha256-" + createHash("sha256").update(contents).digest("base64");
+    const resources = ["client.js", "dsh.js", "shell.js", "dsh.css"].map(
+      (file) => [
+        "/" + file + "?v=" + "a".repeat(20),
+        integrity,
+        contents.length,
+      ],
+    );
+    const cache = {
+      keys: async () => rows,
+      match: async () => new Response(contents),
+      async addAll(requests) {
+        writes++;
+        start.resolve();
+        await finish.promise;
+        rows = requests;
+      },
+    };
+    const origin = "https://example.org";
+    let previous = true;
+    const globals = {
+      location: { origin },
+      __CONNECT_APP__: { id: "test", files: resources },
+      self: {
+        navigator: { onLine: true },
+        clients: { claim: async () => {} },
+        addEventListener: (name, handle) => handlers.set(name, handle),
+      },
+      caches: {
+        keys: async () => (previous ? ["dsh.connect.shell.previous"] : []),
+        has: async () => true,
+        open: async () => cache,
+        delete: async () => {
+          previous = false;
+        },
+      },
+    };
+    for (const [key, value] of Object.entries(globals)) {
+      const old = Object.getOwnPropertyDescriptor(globalThis, key);
+      t.after(() => {
+        if (old) Object.defineProperty(globalThis, key, old);
+        else delete globalThis[key];
+      });
+      Object.defineProperty(globalThis, key, { value, configurable: true });
+    }
+    await import("./web/sw.js?concurrent");
+    const dispatch = (name) => {
+      let done;
+      handlers.get(name)({
+        data: { type: "connect:prepare" },
+        source: { url: origin + "/" },
+        waitUntil(task) {
+          done = task;
+        },
+      });
+      assert(done);
+      return done;
+    };
+    const activation = dispatch("activate");
+    await start.promise;
+    const tab = dispatch("message");
+    await new Promise((resolve) => setImmediate(resolve));
+    finish.resolve();
+    await Promise.all([activation, tab]);
+    assert.equal(writes, 1);
+    assert.equal(rows.length, 4);
+    assert.equal(previous, false);
+    // Eviction must still allow a later preparation to repopulate this cache.
+    rows = [];
+    await dispatch("message");
+    assert.equal(writes, 2);
+    assert.equal(rows.length, 4);
+  },
+);
+
 test("a controlled app can launch offline and checks for an update once without delaying the live transport", async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   const release = Object.getOwnPropertyDescriptor(
