@@ -108,17 +108,19 @@ jobs:
   web:
     name: Web ZIP · ${{ matrix.engine }} · ${{ matrix.mode }}
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
         include:
           - engine: webkit
+            os: macos-15
             mode: standalone
             first: '0.4.0-rc.1'
             second: '0.3.0-rc.5'
           - engine: chromium
+            os: ubuntu-24.04
             mode: browser
             first: '0.3.0-rc.5'
             second: '0.4.0-rc.1'
@@ -150,8 +152,8 @@ jobs:
           echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/browsers" >> "$GITHUB_ENV"
           cd "$RUNNER_TEMP/assets"
           [[ "$MANIFEST" =~ ^[0-9a-f]{64}$ ]]
-          printf '%s  SHA256SUMS\n' "$MANIFEST" | sha256sum -c -
-          sha256sum --strict -c SHA256SUMS
+          printf '%s  SHA256SUMS\n' "$MANIFEST" | shasum -a 256 -c -
+          shasum -a 256 --strict -c SHA256SUMS
           gh release download v0.7.0 --pattern dsh-connect-web-0.7.0.zip \
             --output "$RUNNER_TEMP/baseline.zip"
       - name: Prepare two disposable DSH hosts
@@ -166,7 +168,12 @@ jobs:
           test "$("$RUNNER_TEMP/first/node_modules/.bin/dsh" --version)" = "$FIRST"
           test "$("$RUNNER_TEMP/second/node_modules/.bin/dsh" --version)" = "$SECOND"
       - name: Install the mobile browser and its system libraries
-        run: node node_modules/playwright-core/cli.js install --with-deps "$TEST_ENGINE"
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            node node_modules/playwright-core/cli.js install --with-deps "$TEST_ENGINE"
+          else
+            node node_modules/playwright-core/cli.js install "$TEST_ENGINE"
+          fi
       - name: Upgrade the installed site, send to both hosts, reload and roll back
         run: |
           export DSH_BIN="$RUNNER_TEMP/first/node_modules/.bin/dsh"
@@ -197,7 +204,7 @@ jobs:
             exit "$status"
           fi
           grep -q '^Original and new conversations readable after rollback$' "$log"
-          (cd "$RUNNER_TEMP/assets" && sha256sum dsh-connect-web-*.zip) >> "$GITHUB_STEP_SUMMARY"
+          (cd "$RUNNER_TEMP/assets" && shasum -a 256 dsh-connect-web-*.zip) >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     if: >-
