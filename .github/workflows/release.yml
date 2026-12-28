@@ -115,7 +115,7 @@ jobs:
       matrix:
         include:
           - engine: webkit
-            os: macos-15
+            os: macos-15-intel
             mode: standalone
             first: '0.4.0-rc.1'
             second: '0.3.0-rc.5'
