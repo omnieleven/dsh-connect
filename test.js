@@ -2031,7 +2031,13 @@ test("the release fixture rejects changed, incomplete and unexpected ZIP entries
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const code = Buffer.from("test bundle");
   const html = Buffer.from("/client.js?v=" + testDigest(code).slice(0, 20));
-  const files = { "client.js": code, "index.html": html };
+  const files = {
+    "client.js": code,
+    "index.html": html,
+    "dsh.js": code,
+    "dsh.css": code,
+    "shell.js": code,
+  };
   for (const [name, body] of Object.entries(files))
     writeFileSync(join(root, name), body);
   const read = (entries, mode = 0o100644) =>

@@ -190,16 +190,66 @@ async function restore(id, marker) {
 }
 // Let the real Service Worker update its four cached startup files. Never
 // clear storage, unregister a worker, pair again or force an update.
-async function installedSite() {
+async function waitForInstall(allowWaiting = false) {
   await waitForResult(
     page,
-    async (key) => {
-      if (!(await caches.has(key))) return false;
-      const cache = await caches.open(key);
-      return (await cache.keys()).length === 4;
+    async ({ cache, startup, allowWaiting }) => {
+      const registration = await navigator.serviceWorker.getRegistration("/");
+      // WebKit can leave an installed update waiting for the last tab to
+      // close. Only the intermediate step may return before activation.
+      if (allowWaiting && registration?.waiting?.state === "installed")
+        return true;
+      if (
+        registration?.active?.state !== "activated" ||
+        registration.installing ||
+        registration.waiting ||
+        navigator.serviceWorker.controller !== registration.active
+      )
+        return false;
+      // WebKit may discard Cache Storage on tab close. The app also stores a
+      // verified startup set in IndexedDB. Require all four ZIP content hashes
+      // from one store under the right version, regardless of storage policy.
+      let bytes;
+      if (await caches.has(cache)) {
+        const entries = await (await caches.open(cache)).matchAll();
+        if (entries.length === startup.length)
+          bytes = await Promise.all(entries.map((res) => res.arrayBuffer()));
+      }
+      if (!bytes) {
+        const db = await new Promise((resolve) => {
+          const req = indexedDB.open("dsh.connect.static.v1");
+          req.onupgradeneeded = () => req.transaction.abort();
+          req.onerror = () => resolve(null);
+          req.onsuccess = () => resolve(req.result);
+        });
+        if (!db) return false;
+        try {
+          bytes = await new Promise((resolve) => {
+            const req = db
+              .transaction("public")
+              .objectStore("public")
+              .get(cache.split(".").at(-1));
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+          });
+        } finally {
+          db.close();
+        }
+      }
+      if (bytes?.length !== startup.length) return false;
+      const actual = await Promise.all(
+        bytes.map(async (row) => {
+          const hash = await crypto.subtle.digest("SHA-256", row);
+          return btoa(String.fromCharCode(...new Uint8Array(hash)));
+        }),
+      );
+      return actual.sort().every((sum, i) => sum === startup[i]);
     },
-    site.current.cache,
-    { timeout: 40000, message: "Matching shell cache was not installed" },
+    { ...site.current.install, allowWaiting },
+    {
+      timeout: 40000,
+      message: "Verified startup files missing after activation",
+    },
   );
 }
 async function client() {
@@ -216,9 +266,22 @@ async function transition(phase) {
     await page.goto(site.origin, { waitUntil: "domcontentloaded" });
   };
   await reopen();
-  await installedSite();
-  // The current document can still run the previous script until reopened.
-  if ((await client()) !== site.current.client) await reopen();
+  await waitForInstall(true);
+  // An installed update can finish activation when this document closes.
+  // Check again in the user's next launch without changing browser storage.
+  const waiting = await page.evaluate(
+    async () => !!(await navigator.serviceWorker.getRegistration("/"))?.waiting,
+  );
+  if (waiting || (await client()) !== site.current.client) {
+    console.log(
+      phase,
+      waiting
+        ? "closing the last tab for a waiting worker"
+        : "reopening the cached document",
+    );
+    await reopen();
+  }
+  await waitForInstall();
   assert.equal(await client(), site.current.client);
   await checkPairings();
   console.log(phase, "loaded the expected Web ZIP with unchanged pairings");
@@ -247,7 +310,7 @@ try {
   const original = await selected();
   if (site) {
     assert.equal(await client(), site.current.client);
-    await installedSite();
+    await waitForInstall();
     await read(original, "ORIGINAL");
     site.upgrade();
     await transition("Upgrade");

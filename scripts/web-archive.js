@@ -37,7 +37,10 @@ export function readSite(zip, candidate, root = "dist/public") {
   const cache = "dsh.connect.shell." + hash(html).slice(0, 20);
   const client = hash(files["client.js"]).slice(0, 20);
   assert(Buffer.from(html).includes("/client.js?v=" + client), "Stale HTML");
-  return { files, cache, client };
+  const startup = ["client.js", "dsh.js", "dsh.css", "shell.js"]
+    .map((name) => hash(files[name], "base64"))
+    .sort();
+  return { files, client, install: { cache, startup } };
 }
 
 export async function serveArchives(previous, directory) {
@@ -66,8 +69,8 @@ export async function serveArchives(previous, directory) {
     "Expected a client update",
   );
   assert.notEqual(
-    original.cache,
-    candidate.cache,
+    original.install.cache,
+    candidate.install.cache,
     "Expected a new shell cache",
   );
   console.log("Testing", filename, "SHA-256", hash(zip));

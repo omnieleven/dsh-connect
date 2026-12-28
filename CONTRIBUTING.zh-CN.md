@@ -86,6 +86,8 @@ node scripts/check-native.js NPM_A NPM_B --mac-arm64 DESKTOP_A --mac-arm64 DESKT
 ```sh
 npm ci --ignore-scripts
 npm run build
+export PLAYWRIGHT_BROWSERS_PATH="$PWD/../browsers"
+node node_modules/playwright-core/cli.js install chromium webkit
 python3 .github/release/package.py v0.7.1 ../assets
 (cd ../assets && sha256sum -c SHA256SUMS)
 TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.0.zip ../assets
