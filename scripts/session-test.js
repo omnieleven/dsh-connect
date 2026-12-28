@@ -84,6 +84,21 @@ async function releasedConnection() {
     "Previous DSH connection still active after switch",
   );
 }
+async function sameShell() {
+  assert(
+    await page.evaluate(() => {
+      const prior = window.savedShell;
+      return (
+        prior?.document === document &&
+        prior.loader === window.__ModuleLoader__ &&
+        prior.root === document.querySelector("#root").firstElementChild &&
+        prior.sidebar ===
+          document.querySelector("[data-connect-trigger=sidebar]")
+      );
+    }),
+    "Host switch replaced the document or native shell",
+  );
+}
 async function checkPairings() {
   await paired(page);
   await savedDevices();
@@ -125,6 +140,7 @@ async function select(id, text) {
 // An existing nonempty chat must be replaced. DSH can reuse a previous
 // blank session, so checking only the number of sessions would be wrong.
 async function create(entry, marker, host = "Mobile") {
+  step = marker + "-prior";
   const prior = await selected();
   assert(prior);
   await chat().locator("[data-message-bubble]").first().waitFor();
@@ -160,29 +176,46 @@ async function create(entry, marker, host = "Mobile") {
       return result;
     };
   });
+  step = marker + "-tap";
   await button.tap();
   await page
     .locator("[data-sidebar-drawer][data-sidebar-collapsed]")
     .waitFor({ timeout: 10000 });
+  step = marker + "-selection";
   await page.waitForFunction(
     (previous) => {
       const { byId } = dshTest.get("sessions").list.getSnapshot();
-      return Object.keys(byId).some(
-        (id) =>
-          id !== previous && byId[id].retainedBy?.mainView && byId[id].blank,
+      const selected = Object.keys(byId).filter(
+        (id) => byId[id].retainedBy?.mainView,
+      );
+      const id = selected[0];
+      return (
+        selected.length === 1 &&
+        id !== previous &&
+        byId[id].blank &&
+        window.createObservation.ids[0] === id
       );
     },
     prior,
     { timeout: 14000 },
   );
+  // DSH publishes selection before React commits the blank conversation.
+  // Require both, and check the RPC result again after the first reply.
+  step = marker + "-blank";
+  const messages = page.locator("[data-message-bubble]:visible");
+  await messages.first().waitFor({ state: "hidden", timeout: 10000 });
   await editor().waitFor();
-  assert.equal(await page.locator("[data-message-bubble]:visible").count(), 0);
+  assert.equal(await messages.count(), 0);
   const id = await selected();
+  assert(id && id !== prior);
+  step = marker + "-send";
   const prompt = "connect-test-" + marker;
   await editor().tap();
   await page.keyboard.insertText(prompt);
   await page.getByRole("button", { name: /^(发送消息|Send message)$/ }).tap();
+  step = marker + "-reply";
   await read(id, "Fixture reply " + prompt + " from " + host);
+  step = marker + "-rpc";
   assert(
     await page.evaluate((id) => {
       const record = window.createObservation;
@@ -194,6 +227,7 @@ async function create(entry, marker, host = "Mobile") {
     "Expected a single successful session/create for the active chat",
   );
   await chat().getByText(prompt, { exact: true }).first().waitFor();
+  step = marker + "-errors";
   assert.deepEqual(errors, []);
   console.log(
     entry,
@@ -387,9 +421,9 @@ try {
     await transition("Upgrade");
     await select(original, "ORIGINAL");
   }
-  step = "first-host";
   const first = await create("sidebar", "alpha");
   if (site) {
+    step = "first-refresh";
     await page.reload({ waitUntil: "domcontentloaded" });
     await checkPairings();
     await installedVersion();
@@ -403,7 +437,38 @@ try {
   await select(first, "Fixture reply connect-test-alpha");
   await select(next, "Fixture reply connect-test-bravo");
   step = "add-second";
-  const epoch = await page.evaluate(() => performance.timeOrigin);
+  if (site) {
+    page.on("pageerror", (error) => {
+      // Report only known components of an uncaught browser error. Its
+      // actual message and stack may include a session URL.
+      const detail = String(error.message) + " " + String(error.stack);
+      const tags = [
+        "abort",
+        "cancel",
+        "remote",
+        "gateway",
+        "connection",
+        "workspace",
+        "storage",
+        "socket",
+        "unavailable",
+        "undefined",
+        "dispose",
+        "session",
+      ].filter((word) => detail.toLowerCase().includes(word));
+      console.log("Web ZIP diagnostic", step, "exception", ...tags);
+    });
+  }
+  // Retain the actual objects, including the native sidebar that handles
+  // the next tap. Navigation timestamps cannot detect a remounted shell.
+  await page.evaluate(() => {
+    window.savedShell = {
+      document,
+      loader: window.__ModuleLoader__,
+      root: document.querySelector("#root").firstElementChild,
+      sidebar: document.querySelector("[data-connect-trigger=sidebar]"),
+    };
+  });
   await openHosts(page);
   await page.getByRole("button", { name: "添加主机", exact: true }).tap();
   await page.locator('textarea[aria-label="邀请链接"]').fill(issue(other));
@@ -411,10 +476,14 @@ try {
   step = "review-second";
   await rememberConnection();
   await accept(other);
+  step = "second-release";
   await releasedConnection();
+  step = "second-shell";
+  await sameShell();
+  step = "second-isolation";
+  assert.equal(await row(next).count(), 0);
   step = "import-second";
   await sample(page, 3, "Second host", "SECOND");
-  step = "second-host";
   const second = await create("sidebar", "charlie", "Office");
   await create("workspace", "delta", "Office");
   await select(second, "Fixture reply connect-test-charlie");
@@ -423,12 +492,20 @@ try {
   await page.locator(".dsc-choose:enabled").first().tap();
   await rememberConnection();
   await page.getByRole("button", { name: "确认切换" }).tap();
+  step = "return-link";
   await checkPairings();
+  step = "return-release";
   await releasedConnection();
-  assert.equal(await page.evaluate(() => performance.timeOrigin), epoch);
+  step = "return-shell";
+  await sameShell();
+  step = "return-history";
   await select(next, "Fixture reply connect-test-bravo");
+  step = "return-isolation";
   assert.equal(await row(second).count(), 0);
+  step = "return-errors";
+  assert.deepEqual(errors, []);
   const final = await create("brand", "echo");
+  step = "final-refresh";
   await page.reload({ waitUntil: "domcontentloaded" });
   await checkPairings();
   await select(final, "Fixture reply connect-test-echo from Mobile");
@@ -537,7 +614,24 @@ try {
     const kind = ["TimeoutError", "TypeError", "AssertionError"].find(
       (name) => name === error.name,
     );
-    console.log("Web ZIP diagnostic", step, kind || "failure", state);
+    const pageError = [
+      "AbortError",
+      "Error",
+      "TypeError",
+      "ReferenceError",
+      "InvalidStateError",
+      "SecurityError",
+      "NetworkError",
+      "RangeError",
+      "NotFoundError",
+    ].find((name) => name === errors[0]);
+    console.log(
+      "Web ZIP diagnostic",
+      step,
+      kind || "failure",
+      errors.length ? "page-" + (pageError || "error") : "page-clean",
+      state,
+    );
   }
   throw error;
 } finally {
