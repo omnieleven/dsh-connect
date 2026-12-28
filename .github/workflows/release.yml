@@ -180,12 +180,14 @@ jobs:
           trap 'rm -f "$log"' EXIT
           status=0
           npm run test:web-archive -- "$RUNNER_TEMP/baseline.zip" "$RUNNER_TEMP/assets" > "$log" 2>&1 || status=$?
-          grep -E '^(Testing dsh-connect-web-|Mobile is ready|Office is ready|(Upgrade|Rollback) (loaded|closing|reopening)|First reply persisted|Original and new conversations|A → B → A |(sidebar|workspace|brand) opened a distinct blank session)' "$log" || true
+          grep -E '^(Web ZIP diagnostic [a-zA-Z -]+$|Baseline connected with an existing conversation$|Testing dsh-connect-web-|Mobile is ready|Office is ready|(Upgrade|Rollback) (loaded|closing|reopening)|First reply persisted|Original and new conversations|A → B → A |(sidebar|workspace|brand) opened a distinct blank session)' "$log" || true
           if [ "$status" != 0 ]; then
             if grep -q 'browserType.launch:' "$log"; then
               echo "::error::The isolated profile could not launch the test browser"
             elif grep -q 'Verified startup files missing' "$log"; then
               echo "::error::The installed worker did not retain the expected Web ZIP files"
+            elif grep -q 'Web ZIP update did not progress' "$log"; then
+              echo "::error::The installed update stayed pending after closing its last tab"
             elif grep -q 'session/create for the active chat' "$log"; then
               echo "::error::The creation RPC did not match the active conversation"
             fi

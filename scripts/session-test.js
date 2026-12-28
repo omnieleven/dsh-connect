@@ -260,26 +260,35 @@ async function client() {
   );
 }
 async function transition(phase) {
-  const reopen = async () => {
+  // A cached launch checks for new bytes at the old worker URL. Once the
+  // updated document opens, it registers the same bytes at its versioned
+  // URL. Either worker can wait for the last WebKit tab to close. Allow
+  // one close per distinct transition, never retry a stuck registration.
+  const handled = new Set();
+  for (;;) {
     await page.close();
     page = await tab(installed);
     await page.goto(site.origin, { waitUntil: "domcontentloaded" });
-  };
-  await reopen();
-  await waitForInstall(true);
-  // An installed update can finish activation when this document closes.
-  // Check again in the user's next launch without changing browser storage.
-  const waiting = await page.evaluate(
-    async () => !!(await navigator.serviceWorker.getRegistration("/"))?.waiting,
-  );
-  if (waiting || (await client()) !== site.current.client) {
+    await checkPairings();
+    await waitForInstall(true);
+    const waiting = await page.evaluate(
+      async () =>
+        (await navigator.serviceWorker.getRegistration("/"))?.waiting
+          ?.scriptURL,
+    );
+    if (!waiting && (await client()) === site.current.client) break;
+    const reason = waiting || "cached document";
+    assert(
+      handled.size < 3 && !handled.has(reason),
+      "Web ZIP update did not progress after closing the last tab",
+    );
+    handled.add(reason);
     console.log(
       phase,
       waiting
         ? "closing the last tab for a waiting worker"
         : "reopening the cached document",
     );
-    await reopen();
   }
   await waitForInstall();
   assert.equal(await client(), site.current.client);
@@ -312,6 +321,7 @@ try {
     assert.equal(await client(), site.current.client);
     await waitForInstall();
     await read(original, "ORIGINAL");
+    console.log("Baseline connected with an existing conversation");
     site.upgrade();
     await transition("Upgrade");
     await select(original, "ORIGINAL");
@@ -366,6 +376,43 @@ try {
   console.log(
     "A → B → A on one page, correct hosts, persisted history, no page errors",
   );
+} catch (error) {
+  // Never print the URL, host identity, browser text or an invitation in CI.
+  // Only fixed diagnostic labels may pass through the release log filter.
+  if (site && page && !page.isClosed()) {
+    const state = await page
+      .evaluate(() => {
+        const model = window.__DSH_CONNECT__?.getSnapshot();
+        const known = (values, current) =>
+          values.split(" ").find((v) => v === current);
+        const reached =
+          "boot dial socket handshake authorized manifest modules core-ready plugins live"
+            .split(" ")
+            .filter(
+              (stage) =>
+                performance.getEntriesByName("dsh-connect:" + stage, "mark")
+                  .length,
+            );
+        const phase = known(
+          "idle dialing loading connected recovering",
+          model?.phase,
+        );
+        const status = known(
+          "loadFailed permissions unreachable identity refused secureFailed version unsupported unpaired",
+          model?.message,
+        );
+        return [
+          phase || "unknown",
+          status || "none",
+          model?.review ? "review" : "closed",
+          navigator.serviceWorker?.controller ? "controlled" : "uncontrolled",
+          ...reached,
+        ].join(" ");
+      })
+      .catch(() => "unavailable");
+    console.log("Web ZIP diagnostic", state);
+  }
+  throw error;
 } finally {
   try {
     for (const [folder, id] of devices) if (id) command(folder, "revoke", id);
