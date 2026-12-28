@@ -91,3 +91,34 @@ async function register(check = false) {
       }),
     );
 }
+
+// A newly claimed worker may still be migrating its startup cache. This
+// also applies on rollback to a worker that predates shared cache writes.
+export function cachePreparation(api, allowed) {
+  let waiting;
+  function prepare() {
+    const worker = api?.controller;
+    if (!worker || !allowed()) return;
+    if (worker.state === "activating") {
+      if (waiting === worker) return;
+      waiting = worker;
+      worker.addEventListener(
+        "statechange",
+        () => {
+          if (waiting !== worker) return;
+          waiting = undefined;
+          if (api.controller === worker) prepare();
+        },
+        { once: true },
+      );
+      return;
+    }
+    if (worker.state !== "activated") return;
+    try {
+      worker.postMessage({ type: "connect:prepare" });
+    } catch {
+      // A controller being replaced can already be redundant.
+    }
+  }
+  return prepare;
+}

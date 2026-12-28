@@ -1675,6 +1675,43 @@ test(
   },
 );
 
+import { cachePreparation } from "./web/app.js";
+
+test("the tab waits for activation and only prepares its current, still eligible worker", () => {
+  const messages = [];
+  function installing() {
+    const tab = new EventTarget();
+    tab.state = "activating";
+    tab.postMessage = (message) => messages.push([tab, message.type]);
+    tab.activate = () => {
+      tab.state = "activated";
+      tab.dispatchEvent(new Event("statechange"));
+    };
+    return tab;
+  }
+  let paired = true;
+  const first = installing();
+  const api = { controller: first };
+  const prepare = cachePreparation(api, () => paired);
+  prepare();
+  prepare();
+  assert.equal(messages.length, 0);
+  first.activate();
+  assert.deepEqual(messages, [[first, "connect:prepare"]]);
+  const old = (api.controller = installing());
+  prepare();
+  const current = (api.controller = installing());
+  prepare();
+  old.activate();
+  paired = false;
+  current.activate();
+  assert.equal(messages.length, 1);
+  paired = true;
+  prepare();
+  assert.deepEqual(messages.at(-1), [current, "connect:prepare"]);
+  assert.equal(messages.length, 2);
+});
+
 test("a controlled app can launch offline and checks for an update once without delaying the live transport", async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   const release = Object.getOwnPropertyDescriptor(

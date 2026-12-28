@@ -1,4 +1,4 @@
-import { ensureWorker, installWindow } from "./app.js";
+import { ensureWorker, installWindow, cachePreparation } from "./app.js";
 import { forgetStorage, readingWriter } from "./storage.js";
 import { browserLanguage } from "./language.js";
 import { browserRuntime } from "./runtime.js";
@@ -115,15 +115,11 @@ function main() {
       capture: true,
       passive: true,
     });
-  function prepareShell() {
-    if (navigator.onLine === false || !model.api.getSnapshot().hosts.length)
-      return;
-    try {
-      worker?.controller?.postMessage({ type: "connect:prepare" });
-    } catch {
-      // A controller being replaced can already be redundant.
-    }
-  }
+  const prepareShell = cachePreparation(
+    worker,
+    () =>
+      navigator.onLine !== false && model.api.getSnapshot().hosts.length > 0,
+  );
   worker?.addEventListener("controllerchange", prepareShell);
   let choosing = false;
   model.api.subscribe(() => {
