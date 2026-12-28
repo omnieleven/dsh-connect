@@ -88,7 +88,7 @@ npm ci --ignore-scripts
 npm run build
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/../browsers"
 node node_modules/playwright-core/cli.js install chromium webkit
-python3 .github/release/package.py v0.7.1 ../assets
+python3 .github/release/package.py v0.7.2 ../assets
 (cd ../assets && sha256sum -c SHA256SUMS)
 TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.0.zip ../assets
 first="$DSH_BIN"
@@ -98,6 +98,12 @@ TEST_ENGINE=chromium TEST_WEB_MODE=browser DSH_BIN="$SECOND_DSH_BIN" SECOND_DSH_
 审查完成后推送对应的 Git 标签。两项浏览器测试都通过后，有写入权限的发布任务才会启动。它核对标签和文件，上传到草稿，再从 GitHub 下载核验，通过后才公开。此流程不会部署站点或发布到 npm。
 
 重试支持这些测试的已有标签时，在默认分支选择 **Actions → Release → Run workflow**。填写已审核的 `SHA256SUMS` 的 SHA-256 可以要求逐字节一致。重试不会覆盖已发布的附件。草稿或文件不匹配时会停止发布。
+
+## Desktop 首次启用回归
+
+在隔离的系统账号中运行 Desktop。使用一台空主机和临时本地中继。请勿使用生产密钥。用「安装第三方插件」添加带作用域的 npm 组合包的完整 `.tgz` 路径，点击「立即启用」。确认当前插件页显示「连接这台电脑」，侧栏与 DSH 设置也能打开同一面板。验证错误密钥不创建主机、正确密钥即时上线、扫码配对和撤销。停用后应移除入口和连接。重新启用、重启和覆盖升级都应保留原身份及设备。
+
+`npm test` 在独立进程测试本机鉴权、并发注册、断开与文件保护。npm 分发流程还使用 `.github/npm/check-desktop.mjs` 检查实际安装的主机入口和已编译客户端在桌面来源下的插槽注册。该检查使用模拟的 DSH 服务，桌面交互仍需单独验证。
 
 ## npm 分发
 

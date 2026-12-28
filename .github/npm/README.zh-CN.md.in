@@ -4,15 +4,22 @@
 
 用手机或浏览器连接可信的 DeepSeek Harness 主机。本包安装主机端 DSH 组合包和设置界面。Web 应用与端到端加密中继单独部署。配对设备拥有主机的完整操作权限，包括文件和终端命令。
 
-## 安装
+## 在 Desktop 里安装和设置
 
-先停止现有主机并备份配置和私有目录。首次试用建议使用独立测试配置。以下以 Web 为例。使用 Desktop 时，请调用 Desktop 自带的 CLI 并选择已有的 `desktop` 配置，避免另起一台主机。
+1. 在「插件 → 添加插件 → 安装第三方插件」中输入 `@@PACKAGE@@@@VERSION_SUFFIX@@`，也可以填写本组合包 `.tgz` 文件的绝对路径。使用本地文件时请放在固定位置，保留压缩包原样。npm 上不带作用域的同名包属于其他项目。
+2. 安装后点击「立即启用」。在「插件 → DSH Connect → 设置」或侧栏「主机与设备」中打开本机设置。仅启用插件不会创建主机或连接中继。
+3. 首次连接请填本机名称、Web 地址和中继注册密钥。Web 和中继同站时留空中继地址，分开部署时填写中继的 WSS 或 HTTPS 地址。请只使用自己信任的站点。注册密钥是部署时的 `RELAY_SECRET`，由 64 位小写十六进制字符组成。请勿将它发到聊天、公开 Web 页面或日志中。
+4. 点击「连接并保存」。中继接受注册后，私有文件将写入 `${DSH_HOME:-$HOME/.dsh}/profiles/desktop/.dsh-connect`。已设置绝对路径 `CONNECT_DIR` 时优先使用该目录。点击「生成邀请」并核对指纹，十分钟内在手机扫码。配对成功后可在「本机授权」撤销设备。
+
+**已有主机**请先停止使用同一身份的其他进程，在原 Desktop 配置目录的 `.env` 中保留或设置 `CONNECT_DIR`，指向已有 `host.json` 和 `devices.json` 的私有目录，重启 Desktop。不要重新初始化。目录不完整时先从备份恢复。
+
+本包自带补丁，无需再修改 `cordis.patch.yml` 或启动另一台 DSH。原版不带作用域的 GitHub 文件包使用[另一套安装步骤](@@REPO@@/blob/@@TAG@@/DESKTOP.zh-CN.md)。从该包迁移时请先停机备份，仅移除旧 Connect 补丁与旧依赖，保留主机目录、配对和 Web 地址。
+
+## 用命令行安装到 DSH Web
 
 ```sh
 dsh plugin --profile web add @@PACKAGE@@@@VERSION_SUFFIX@@
 ```
-
-请使用完整的带作用域包名，npm 上的不带作用域同名包属于其他项目。DSH 会自动加载本包的补丁。从原版文件依赖升级时，请先停机，仅移除旧 Connect 补丁与旧依赖，保留原私有目录、配对记录和浏览器入口。
 
 ## 连接主机
 
@@ -22,7 +29,7 @@ dsh plugin --profile web add @@PACKAGE@@@@VERSION_SUFFIX@@
 MANAGE="@@MANAGE@@"
 ```
 
-1. 将 `CONNECT_DIR` 设为项目与软件包目录外的私有目录绝对路径。Web 版可在启动环境中导出，或写入 `${DSH_HOME:-$HOME/.dsh}/.env`。Desktop 版可写入原 Desktop 配置目录中的 `.env`。管理终端也要导出相同路径。不要将注册密钥写入共享配置文件。主机未配置时，本组合包保持停用。
+1. 将 `CONNECT_DIR` 设为项目与软件包目录外的私有目录绝对路径。Web 版可在启动环境中导出，或写入 `${DSH_HOME:-$HOME/.dsh}/.env`。Desktop 版可写入原 Desktop 配置目录中的 `.env`。管理终端也要导出相同路径。不要将注册密钥写入共享配置文件。未配置主机时，设置面板保留本机配置说明，中继连接保持关闭。
 2. 已有主机继续使用原目录，无需重新初始化。首次部署请先阅读[部署指南](@@REPO@@/blob/@@TAG@@/README.zh-CN.md)。为已有中继添加新主机时，在私有环境中提供对应的 `RELAY_SECRET`，运行一次 `node "$MANAGE" init https://app.example.org Studio`，将示例地址换成自己的 Web 入口。初始化后移除环境变量中的密钥。中继独立部署时，另执行 `node "$MANAGE" set relay wss://relay.example.org` 指向实际中继。
 3. 启动原 DSH 配置，再生成一次性邀请。
 

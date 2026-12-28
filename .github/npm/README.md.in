@@ -4,15 +4,22 @@
 
 Use a phone or browser to reach a trusted DeepSeek Harness host. This package installs a DSH **host bundle** and its settings UI. The Web app and the encrypted relay are deployed separately. A paired device has full owner access to the host, including files and commands.
 
-## Install
+## Install and set up in Desktop
 
-Use the DSH Web profile you already run. Stop it and back up its configuration and private host directory first. Test in a disposable profile if you are new to Connect. For Desktop use the CLI bundled with Desktop and select its existing `desktop` profile. Do not start an additional host.
+1. Choose **Plugins → Add plugin → Install a third-party plugin**. Enter `@@PACKAGE@@@@VERSION_SUFFIX@@` or the absolute path to this bundle's `.tgz` file. Keep a local archive intact in a permanent location. The unscoped registry name belongs to another project.
+2. Choose **Enable now**. Open **Plugins → DSH Connect → Settings** or **Hosts & devices** in the sidebar. Enabling the plugin alone creates no host and makes no relay connection.
+3. For a new host, enter the computer name, Web app address and relay registration key. Leave the relay address empty for a combined deployment. For a separate relay use its WSS or HTTPS address. Verify the destination before entering the 64 lowercase hexadecimal characters of the relay's `RELAY_SECRET`. Keep it out of chats, public Web pages and logs.
+4. Choose **Connect and save**. Once the relay accepts registration, Desktop saves the private files under `${DSH_HOME:-$HOME/.dsh}/profiles/desktop/.dsh-connect`. An explicit absolute `CONNECT_DIR` takes precedence. Choose **Create invite**, compare fingerprints and scan the QR code on your phone within ten minutes. Revoke paired devices under **Local access**.
+
+**Existing hosts** should stop any other process using the same identity. Set or keep `CONNECT_DIR` in the Desktop profile's `.env` pointing to the directory containing the original `host.json` and `devices.json`. Restart Desktop without initializing again. Restore incomplete files from backup.
+
+This bundle supplies its own patch. Leave `cordis.patch.yml` alone and run just one DSH host. The original unscoped GitHub archive has [separate instructions](@@REPO@@/blob/@@TAG@@/DESKTOP.md). When migrating, stop the original host, back it up and remove only the old Connect patch and dependency. Preserve the private directory, paired devices and Web address.
+
+## Install from the CLI in DSH Web
 
 ```sh
 dsh plugin --profile web add @@PACKAGE@@@@VERSION_SUFFIX@@
 ```
-
-The unscoped registry name belongs to another project. Use the complete scoped name. This bundle registers its own patch. Before upgrading from the original file-based plugin, remove only its old Connect patch and dependency while the host is stopped. Keep the existing host directory, paired records and browser origin.
 
 ## Connect the existing host
 
@@ -22,7 +29,7 @@ Set the management path for the profile you selected. This example uses Web. For
 MANAGE="@@MANAGE@@"
 ```
 
-1. Configure `CONNECT_DIR` as an absolute path to a dedicated private directory outside the project and package. For Web, export it in the environment that starts DSH or set it in `${DSH_HOME:-$HOME/.dsh}/.env`. For Desktop, set it in the existing Desktop profile’s `.env`. Use the same path in the management terminal. Keep the private directory out of source control. Do not set the registration secret in a shared environment file. The bundle stays inactive until configured.
+1. Configure `CONNECT_DIR` as an absolute path to a dedicated private directory outside the project and package. For Web, export it in the environment that starts DSH or set it in `${DSH_HOME:-$HOME/.dsh}/.env`. For Desktop, set it in the existing Desktop profile’s `.env`. Use the same path in the management terminal. Keep the private directory out of source control. Do not set the registration secret in a shared environment file. Until configured, the settings panel shows setup instructions and no relay connection is made.
 2. Keep the existing directory if available. For a new installation, follow the [setup guide](@@REPO@@#choose-your-host) first. For a new host on an existing relay, supply the matching `RELAY_SECRET` through a private environment and run `node "$MANAGE" init https://app.example.org Studio` once. Replace the example with your Web origin and remove the secret from the environment after initialization. If necessary, run `node "$MANAGE" set relay wss://relay.example.org` for a separate relay. Skip initialization for a working host.
 3. Start your original DSH profile, then create a single-use invitation.
 

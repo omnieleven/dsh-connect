@@ -64,6 +64,10 @@ const references = new Set([
   "docs.npmjs.com",
 ]);
 const generatedOrigins = new Set([
+  // Same official scripts with the setup form's app.example.org placeholder.
+  "MP9JUxdXD12FgzYvMcnOCBlhkplVRqWB9iQewqxZR44=",
+  "z2aBMhS6oW1rU9sYqBILwbQGlaudwQ/Ku8cD95WgNCU=",
+  // Prior releases are also checked during upgrade tests.
   "Qm/ZP9AXlaeR/pkGNT8JefEla5SlEGjkAyrUXv3J5AE=",
   "kvIRBOeplCKj2sZcVqN/76VgQusE9OKB+yPU/Kp76Gs=",
 ]);

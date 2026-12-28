@@ -5,6 +5,7 @@ import { text } from "./scripts/cli.js";
 import { updateDevices, acceptDevice } from "./devices.js";
 // Cordis Host plugin. Only the Host can read the native DSH login URL and cookie.
 import { installAdmin } from "./admin.js";
+import { bundleHost, newHost, writeNewHost } from "./host-config.js";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import fs from "node:fs";
 import path from "node:path";
@@ -104,11 +105,123 @@ export function manifestUpdate(previous, current) {
   };
 }
 export function apply(ctx) {
-  const manifest = manifestReader(ctx.clientModules);
   const dir = process.env.CONNECT_DIR || base + "/.private";
-  const db = dir + "/devices.json";
+  const db = path.join(dir, "devices.json");
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, "host.json")));
+  installAdmin(ctx, { cfg, db, online: startHost(ctx, cfg, db) });
+}
+
+// The scoped npm bundle can be enabled before the host exists. Keep its
+// settings route alive without starting a transport or creating an identity.
+export function applyBundle(ctx) {
+  const profile = ctx.get("profileContext");
+  const host = bundleHost(profile);
+  if (host.cfg) host.online = startHost(ctx, host.cfg, host.db);
+  if (host.setup === "newHost") {
+    const lifetime = new AbortController();
+    ctx.effect(() => () => lifetime.abort(), "dsh-connect: stop setup");
+    let busy = false;
+    host.create = async (input, request) => {
+      if (busy) return "setupBusy";
+      if (host.cfg) return;
+      let cfg;
+      try {
+        cfg = newHost(input);
+      } catch (error) {
+        if (["invalidName", "invalidToken"].includes(error.message))
+          return error.message;
+        return "invalidAddress";
+      }
+      const signal = AbortSignal.any([request, lifetime.signal]);
+      busy = true;
+      let socket;
+      try {
+        if (signal.aborted) return "setupCancelled";
+        try {
+          // Register the new room once. Hand the live socket to the normal
+          // host only after successful admission and exclusive persistence.
+          socket = openRelay(cfg, cfg.relay || cfg.url);
+          const error = await waitForRelay(socket, signal);
+          if (error) return error;
+          if (signal.aborted || socket.readyState !== WebSocket.OPEN)
+            return "setupCancelled";
+        } catch {
+          return "relayUnavailable";
+        }
+        const current = bundleHost(profile);
+        if (current.setup !== "newHost" || current.dir !== host.dir)
+          return "setupChanged";
+        try {
+          writeNewHost(host.dir, cfg);
+        } catch {
+          return "setupWrite";
+        }
+        host.online = startHost(ctx, cfg, host.db, socket);
+        host.cfg = cfg;
+        delete host.setup;
+        socket = undefined;
+      } finally {
+        socket?.terminate();
+        busy = false;
+      }
+    };
+  }
+  installAdmin(ctx, host);
+}
+
+function waitForRelay(socket, signal) {
+  return new Promise((resolve) => {
+    const stop = () => resolve("setupCancelled");
+    const failed = () => resolve("relayUnavailable");
+    const opened = () => {
+      signal.removeEventListener("abort", stop);
+      socket.off("close", failed);
+      socket.off("error", failed);
+      socket.off("unexpected-response", rejected);
+      resolve();
+    };
+    const rejected = (_, response) => {
+      resolve(
+        [401, 403].includes(response.statusCode)
+          ? "registrationDenied"
+          : "relayUnavailable",
+      );
+      response.destroy();
+    };
+    socket.once("open", opened);
+    socket.once("error", failed);
+    socket.once("close", failed);
+    socket.once("unexpected-response", rejected);
+    signal.addEventListener("abort", stop, { once: true });
+    socket.once("close", () => signal.removeEventListener("abort", stop));
+  });
+}
+
+function openRelay(
+  cfg,
+  endpoint = process.env.HOST_RELAY || cfg.relay || cfg.url,
+) {
+  const u = new URL("/v1/host/" + cfg.room, endpoint);
+  u.protocol =
+    u.protocol === "https:" || u.protocol === "wss:" ? "wss:" : "ws:";
+  if (u.protocol === "ws:" && !["localhost", "127.0.0.1"].includes(u.hostname))
+    throw Error(text("Relay requires TLS", "远程中继需要 TLS 加密。"));
+  const agent =
+    process.env.CONNECT_PROXY && u.protocol === "wss:"
+      ? new HttpsProxyAgent(process.env.CONNECT_PROXY)
+      : undefined;
+  return new WebSocket(u, {
+    agent,
+    headers: { authorization: "Bearer " + cfg.token },
+    perMessageDeflate: false,
+    maxPayload: 51000,
+    handshakeTimeout: 12000,
+  });
+}
+
+function startHost(ctx, cfg, db, initial) {
+  const manifest = manifestReader(ctx.clientModules);
   const read = () => JSON.parse(fs.readFileSync(db));
-  const cfg = JSON.parse(fs.readFileSync(dir + "/host.json"));
   const key = {
     publicKey: bytes(cfg.publicKey),
     secretKey: bytes(cfg.secretKey),
@@ -118,7 +231,6 @@ export function apply(ctx) {
     retry,
     alive = true;
   const sessions = new Map();
-  installAdmin(ctx, cfg, db, () => relay?.readyState === 1);
   function start(id, write, end, isDirect = false) {
     const n = noise(key, cfg.room);
     const sockets = new Map(),
@@ -403,28 +515,8 @@ export function apply(ctx) {
   );
   let delay = 1000;
   function dial() {
-    const u = new URL(
-      "/v1/host/" + cfg.room,
-      process.env.HOST_RELAY || cfg.relay || cfg.url,
-    );
-    u.protocol =
-      u.protocol === "https:" || u.protocol === "wss:" ? "wss:" : "ws:";
-    if (
-      u.protocol === "ws:" &&
-      !["localhost", "127.0.0.1"].includes(u.hostname)
-    )
-      throw Error(text("Relay requires TLS", "远程中继需要 TLS 加密。"));
-    const agent =
-      process.env.CONNECT_PROXY && u.protocol === "wss:"
-        ? new HttpsProxyAgent(process.env.CONNECT_PROXY)
-        : undefined;
-    const s = (relay = new WebSocket(u, {
-      agent,
-      headers: { authorization: "Bearer " + cfg.token },
-      perMessageDeflate: false,
-      maxPayload: 51000,
-      handshakeTimeout: 12000,
-    }));
+    const s = (relay = initial || openRelay(cfg));
+    initial = undefined;
     alive = true;
     s.on("open", () => {
       delay = 1000;
@@ -515,4 +607,5 @@ export function apply(ctx) {
     },
     "dsh-connect",
   );
+  return () => relay?.readyState === WebSocket.OPEN;
 }

@@ -195,6 +195,83 @@ const copy = {
     "Sign in as the local owner and try again.",
     "请在本机以所有者身份登录后重试。",
   ],
+  setupTitle: ["Connect this computer", "连接这台电脑"],
+  setupIntro: [
+    "Use your Web app and relay to pair a phone with this Desktop.",
+    "填写自己的 Web 地址与注册密钥，连接后即可用手机扫码配对。",
+  ],
+  deployGuide: ["Deployment guide", "部署指南"],
+  setupName: ["Computer name", "本机名称"],
+  setupUrl: ["Web app address", "Web 地址"],
+  setupRelay: ["Relay address (optional)", "中继地址（可选）"],
+  sameSite: ["Leave blank to use the Web address", "与 Web 同站时留空"],
+  setupToken: ["Relay registration key", "中继注册密钥"],
+  tokenHint: ["64 lowercase hex characters", "64 位小写十六进制字符"],
+  privateToken: [
+    "Check the address. RELAY_SECRET goes to this relay and is saved only in the private host directory.",
+    "请核对地址。RELAY_SECRET 会发送给指定的中继，仅保存在本机私有目录。",
+  ],
+  reuseHost: ["Already paired this computer?", "这台电脑以前配对过？"],
+  existingHost: [
+    "Set CONNECT_DIR in the profile’s .env to the original absolute directory containing host.json and devices.json. Restart DSH without initializing again.",
+    "请在当前配置目录的 .env 中将 CONNECT_DIR 指向原来包含 host.json 和 devices.json 的绝对路径，然后重启 DSH。无需重新初始化。",
+  ],
+  verifying: ["Checking relay…", "正在验证中继…"],
+  saveConnect: ["Connect and save", "连接并保存"],
+  setupCLI: [
+    "Set CONNECT_DIR to an absolute private directory. Initialize a new host with manage.js and restart DSH. In Desktop, clear any relay overrides to use the setup form.",
+    "请将 CONNECT_DIR 设置为私有目录的绝对路径，使用 manage.js 初始化新主机后重启 DSH。Desktop 用户可清除中继覆盖设置后使用配置表单。",
+  ],
+  setupPath: [
+    "CONNECT_DIR must be an absolute path. Correct it and restart DSH.",
+    "CONNECT_DIR 必须是绝对路径，请更正后重启 DSH。",
+  ],
+  setupRepair: [
+    "The private directory is incomplete or unreadable. Check the path and restore the original files before restarting. Nothing was replaced.",
+    "私有目录不完整或无法读取。请检查路径，恢复原文件后重启。已有文件未被覆盖。",
+  ],
+  setupBusy: [
+    "A setup request is already running. Try again shortly.",
+    "正在处理另一项配置请求，请稍后重试。",
+  ],
+  setupChanged: [
+    "The host directory changed. Restart Desktop to load it.",
+    "主机目录已变更，请重启 Desktop 重新加载。",
+  ],
+  setupWrite: [
+    "Could not save the private files. Check the directory and its permissions.",
+    "无法保存私有文件，请检查目录和写入权限。",
+  ],
+  setupCancelled: [
+    "Setup stopped. Reopen the plugin and try again.",
+    "配置已中止，请重新打开插件后重试。",
+  ],
+  invalidName: [
+    "Use 1–100 printable characters for the name.",
+    "本机名称须为 1 至 100 个可显示字符。",
+  ],
+  invalidToken: [
+    "The registration key must be 64 lowercase hex characters.",
+    "注册密钥须为 64 位小写十六进制字符。",
+  ],
+  invalidAddress: [
+    "Use an HTTPS site without a path, query or fragment. The relay also accepts WSS. Plain HTTP is for loopback only.",
+    "请填写不含路径、参数或片段的 HTTPS 站点地址。中继也可使用 WSS。仅本机回环地址可用 HTTP。",
+  ],
+  invalidSetup: ["Check the setup fields and try again.", "请检查配置后重试。"],
+  relayUnavailable: [
+    "Can’t reach the relay. Check the address and network, then re-enter the key. Nothing was saved.",
+    "无法连接中继。请检查地址和网络，重新输入密钥。配置尚未保存。",
+  ],
+  registrationDenied: [
+    "The relay refused registration. Check the relay address and key. Nothing was saved.",
+    "中继拒绝注册。请核对中继地址和注册密钥。配置尚未保存。",
+  ],
+  loadingHost: ["Reading local settings…", "正在读取本机设置…"],
+  hostUnavailable: [
+    "The local Connect service is unavailable. Re-enable the plugin or restart DSH.",
+    "本机 Connect 服务不可用。请重新启用插件或重启 DSH。",
+  ],
   localAccess: ["Local access", "本机授权"],
   confirmHost: ["Verify host", "确认主机"],
   close: ["Close", "关闭"],

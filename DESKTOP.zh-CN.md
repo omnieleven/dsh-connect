@@ -6,7 +6,20 @@
 
 > 配对的浏览器将获得完整的 DSH 所有者权限，能访问文件并执行终端命令。请先阅读[安全边界](SECURITY.zh-CN.md)。为 Web 客户端使用你信任的独立 HTTPS 站点。站点发布者有能力更改处理密钥的代码。
 
-## 准备
+## 用带作用域的 npm 组合包安装
+
+适用于包含 Desktop 设置面板的修复版。npm 的 0.7.1 只在日志中提示缺少主机配置，即使组件显示「运行中」也不会在 Desktop 提供设置。升级只需要更换插件。0.7.1 的 Web 和中继可以继续使用。
+
+1. 在「插件 → 添加插件」旁的菜单选择「安装第三方插件」。输入发布说明里的完整带作用域包名，或输入已校验的**带作用域 npm 组合包** `.tgz` 文件的绝对路径。用本地文件时请把它放在固定位置。macOS 在 Finder 选中文件按 ⌥⌘C 即可复制路径。无需解压或手改 `cordis.patch.yml`。
+2. 安装后点击「立即启用」。在「插件 → DSH Connect → 设置」、DSH 的「设置 → DSH Connect」或侧栏「主机与设备」中打开同一面板。
+3. **首次使用**时，在「连接这台电脑」中填写本机名称、Web 地址与中继注册密钥。Web 与中继同站时留空中继地址。分开部署时填写中继的 WSS 或 HTTPS 地址。先确认这些地址属于你的部署，再输入部署时的 64 位小写十六进制 `RELAY_SECRET`。请勿将密钥发给他人或输入公开 Web 页面。
+4. 点击「连接并保存」。注册成功后，使用「本机授权 → 生成邀请」，用手机扫码并核对主机指纹。默认私有目录是 `${DSH_HOME:-$HOME/.dsh}/profiles/desktop/.dsh-connect`。请将它单独备份，避免同步或公开分享。启用插件本身不会为新用户生成身份或连接中继。
+
+**已有主机**请沿用原身份。确保其他使用同一身份的进程已经退出，在 `${DSH_HOME:-$HOME/.dsh}/profiles/desktop/.env` 中设置 `CONNECT_DIR` 为原有私有目录的绝对路径，然后重启。这个路径优先于默认目录。目录已有内容或文件不完整时不要重新初始化。卸载 npm 组合包时可使用插件页的卸载操作，另行妥善保管或停用私有身份。
+
+以下步骤只适用于 GitHub Release 中名为 `dsh-connect-0.7.2.tgz` 的原版文件包。两种安装方式只选一种。
+
+## 原版文件包的准备工作
 
 - 先对照[版本说明](RELEASE.zh-CN.md)核对版本和构建。以下命令适用于 macOS 默认安装位置。离线冷启动已固定校验所列 npm 与 macOS Apple 芯片版的代码，其他 Desktop 构建需要单独验证。
 - 如果从未启动过 Desktop，先启动一次。完全退出 Desktop 和后台进程。分别备份原 DSH 主目录和 Connect 私有目录。沿用原来的系统账号、DSH 主目录、配置、数据目录以及浏览器站点地址。停止使用同一主机身份的其他进程，并关闭它们的自动重启。
@@ -21,7 +34,7 @@
 DSH_CLI="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 PROFILE="${DSH_HOME:-$HOME/.dsh}/profiles/desktop"
 test -x "$DSH_CLI" && test -f "$PROFILE/package.json" &&
-  "$DSH_CLI" plugin --profile desktop add "$PWD/dsh-connect-0.7.1.tgz"
+  "$DSH_CLI" plugin --profile desktop add "$PWD/dsh-connect-0.7.2.tgz"
 MANAGE="$PROFILE/node_modules/dsh-connect/manage.js"
 ```
 
@@ -52,11 +65,11 @@ Desktop 自带的启动器可以管理保留的 `desktop` 配置，全局安装�
          name: dsh-connect
    ```
 
-4. 正常启动 Desktop，确认看到原工作区。已配对设备应能通过原 HTTPS 站点重连。新设备请按下文生成邀请。可以在两端核对会话 ID，确认打开的是同一个会话。请勿公开这些标识。
+4. 正常启动 Desktop，确认看到原工作区。已配对设备应能通过原 HTTPS 站点重连。新设备可在「本机授权」中生成邀请。可以在两端核对会话 ID，确认打开的是同一个会话。请勿公开这些标识。
 
 ## 管理授权
 
-Electron 应用的来源不满足本机 Web 所有者面板的回环地址要求。请使用本机命令行管理设备。来源、所有者和请求头检查全部保留。下列命令不会启动第二个 DSH 进程。
+Desktop 通过桌面应用自己的登录验证本机所有者。进入「主机与设备 → 本机授权」可以生成或撤销邀请、查看并撤销设备。也可在原版文件包中使用下列命令。命令不会启动第二个 DSH 进程。
 
 ```sh
 node "$MANAGE" list

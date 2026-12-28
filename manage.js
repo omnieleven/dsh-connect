@@ -2,9 +2,9 @@ import { updateDevices } from "./devices.js";
 import { endpoint } from "./ui/config.js";
 import { createInvite } from "./admin.js";
 import fs from "node:fs";
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import QR from "qrcode";
-import { keypair, hex } from "./channel.js";
+import { hostName, newHost, writeNewHost } from "./host-config.js";
 import path from "node:path";
 import { text, configDir as dir, report, help } from "./scripts/cli.js";
 
@@ -25,12 +25,14 @@ function invalid(en, zh) {
   throw new UsageError(text(en, zh));
 }
 function name(value) {
-  if (!value?.trim() || value.length > 100 || /\p{Cc}/u.test(value))
+  try {
+    return hostName(value);
+  } catch {
     invalid(
       "Use a host name of 1–100 printable characters.",
       "主机名须为 1 至 100 个可显示字符。",
     );
-  return value.trim();
+  }
 }
 function address(value, field) {
   try {
@@ -48,29 +50,20 @@ function createHost() {
       "Incomplete host directory. Restore the missing host.json before continuing.",
       "主机目录不完整。请先恢复缺失的 host.json。",
     );
-  const pair = keypair();
   const token = process.env.RELAY_SECRET || rand();
   if (!/^[a-f0-9]{64}$/.test(token))
     invalid(
       "RELAY_SECRET must be 64 lowercase hexadecimal characters.",
       "RELAY_SECRET 须为 64 位小写十六进制字符。",
     );
-  const cfg = {
-    name: name(extra ?? "DSH"),
-    url: address(arg ?? "http://127.0.0.1:3000", "url"),
-    room: rand().slice(0, 32),
-    token,
-    publicKey: hex(pair.publicKey),
-    secretKey: hex(pair.secretKey),
-    rtc: true,
-  };
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  save(file, cfg);
-  save(server, {
-    hash: createHash("sha256").update(token).digest("hex"),
-    worker: "dsh-connect-" + randomBytes(6).toString("hex"),
-  });
-  save(db, { allowed: {} });
+  writeNewHost(
+    dir,
+    newHost({
+      name: name(extra ?? "DSH"),
+      url: address(arg ?? "http://127.0.0.1:3000", "url"),
+      token,
+    }),
+  );
 }
 function update(cfg) {
   if (

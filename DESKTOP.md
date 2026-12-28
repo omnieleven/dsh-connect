@@ -6,7 +6,20 @@ Use this path to open the **same** sessions, workspaces, models and tools that a
 
 > A paired browser has full DSH owner privileges, including files and terminal commands. Follow the [security model](SECURITY.md). Use a dedicated HTTPS site that you trust. A public Web publisher can change the code that handles your keys.
 
-## Before installing
+## Install the scoped npm bundle
+
+Use a build that includes the Desktop setup panel. The 0.7.1 npm package logs a missing host configuration but leaves Desktop without settings even if the component is running. Upgrade just the plugin. The 0.7.1 Web app and relay remain compatible.
+
+1. In **Plugins**, open the menu beside **Add plugin** and select **Install a third-party plugin**. Enter the full scoped package name in the release instructions or the absolute path to a verified **scoped npm bundle** `.tgz`. Keep local archives intact in a stable location. On macOS, select the file in Finder and press ⌥⌘C to copy its path. The npm bundle registers its own patch.
+2. Click **Enable now**. The same panel is available under **Plugins → DSH Connect → Settings**, **Settings → DSH Connect** and **Hosts & devices** in the sidebar.
+3. **First connection**. Under **Connect this computer**, enter the computer name, Web address and relay registration key. Leave the relay address empty for a combined deployment. For a separate relay, enter its WSS or HTTPS origin. Check the destination before entering your deployment's 64-character lowercase hexadecimal `RELAY_SECRET`. Keep it out of chat and public Web pages.
+4. Select **Connect and save**. After registration, use **Local access → Create invite** to pair a phone. Scan the QR code and compare fingerprints. Back up the private directory at `${DSH_HOME:-$HOME/.dsh}/profiles/desktop/.dsh-connect` securely. Exclude it from sync and shared backups. Enabling the plugin alone creates no identity and starts no relay connection for a new user.
+
+**Existing host**. Stop any process using the same identity. Set `CONNECT_DIR` in `${DSH_HOME:-$HOME/.dsh}/profiles/desktop/.env` to the original absolute path, then restart. It takes precedence over the default. Avoid reinitializing an existing or incomplete directory. To remove the npm bundle, use the uninstall action in Plugins and secure or retire the private identity separately.
+
+The following steps are for the original `dsh-connect-0.7.2.tgz` file distributed on GitHub Releases. Choose only one installation method.
+
+## Prepare for the original file package
 
 - Check the version and build against [supported releases](RELEASE.md). The commands below target the standard macOS installation. The browser runtime has fixed offline pins for the named npm and macOS Apple silicon builds. Other Desktop packages need separate verification.
 - Start Desktop once if it has never been used. Fully quit it, including the background process. Back up the original DSH home and the private Connect directory separately. Preserve the same OS account, DSH home, profile, data directories and browser origin. Stop any previous process that registers the same host identity and disable its auto-restart.
@@ -21,7 +34,7 @@ In a terminal in the directory containing the verified tarball, set these shell 
 DSH_CLI="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 PROFILE="${DSH_HOME:-$HOME/.dsh}/profiles/desktop"
 test -x "$DSH_CLI" && test -f "$PROFILE/package.json" &&
-  "$DSH_CLI" plugin --profile desktop add "$PWD/dsh-connect-0.7.1.tgz"
+  "$DSH_CLI" plugin --profile desktop add "$PWD/dsh-connect-0.7.2.tgz"
 MANAGE="$PROFILE/node_modules/dsh-connect/manage.js"
 ```
 
@@ -52,11 +65,11 @@ The bundled launcher can manage Desktop's reserved profile. A global npm CLI can
          name: dsh-connect
    ```
 
-4. Start Desktop normally. Confirm that it opens your usual workspace. Existing pairings should reconnect at the original HTTPS address. For a new device, use the CLI below. To check that both surfaces show the same session, compare the session ID in each UI. Keep identifiers private.
+4. Start Desktop normally. Confirm that it opens your usual workspace. Existing pairings should reconnect at the original HTTPS address. For a new device, use Local access or the CLI below. To check that both surfaces show the same session, compare the session ID in each UI. Keep identifiers private.
 
 ## Manage access
 
-Electron's app origin does not meet the plugin's loopback Web owner checks. Use the local CLI. This preserves the origin, owner and request-header checks. Running these commands does not start another DSH process.
+Desktop verifies its local owner through the app’s own login. Use **Hosts & devices → Local access** to create or revoke invitations and manage devices. The original file package also supports the following CLI commands without starting another DSH process.
 
 ```sh
 node "$MANAGE" list

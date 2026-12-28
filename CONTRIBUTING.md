@@ -86,7 +86,7 @@ npm ci --ignore-scripts
 npm run build
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/../browsers"
 node node_modules/playwright-core/cli.js install chromium webkit
-python3 .github/release/package.py v0.7.1 ../assets
+python3 .github/release/package.py v0.7.2 ../assets
 (cd ../assets && sha256sum -c SHA256SUMS)
 TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.0.zip ../assets
 first="$DSH_BIN"
@@ -96,6 +96,12 @@ TEST_ENGINE=chromium TEST_WEB_MODE=browser DSH_BIN="$SECOND_DSH_BIN" SECOND_DSH_
 After review, push the matching Git tag. Both browser jobs must pass before the publication job gains write access. It verifies the tag and files, uploads them to a draft, downloads them again and publishes only after verification. This workflow never deploys a site or publishes to npm.
 
 To retry an existing tag that supports these tests, use **Actions → Release → Run workflow** on the default branch. Supply the SHA-256 of a reviewed `SHA256SUMS` to require byte-for-byte agreement. Retries leave published assets untouched. Mismatched drafts or attachments stop publication.
+
+## Desktop first-run regression
+
+Use an isolated OS account, an empty host and a disposable local relay with test credentials. Enter the absolute path of the scoped npm `.tgz` in **Install a third-party plugin**. Click **Enable now** and check that the plugin page shows **Connect this computer**. Check the same panel in DSH settings and the sidebar. A bad key must leave the host absent. Verify successful registration, QR pairing, revocation, removal of UI and transport on disable, and identity and device preservation after re-enable, restart and upgrade.
+
+`npm test` runs local authorization, concurrent setup, cancellation and file preservation checks in an isolated process. The npm workflow also runs `.github/npm/check-desktop.mjs` against the installed host entry and compiled client registrations under a simulated Desktop origin. Run the separate Desktop interaction check above as well.
 
 ## npm distribution
 

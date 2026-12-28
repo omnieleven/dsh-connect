@@ -231,6 +231,7 @@
 }
 .dsc-reading select,
 .dsc-settings select,
+.dsc-setup input,
 .dsc-settings textarea {
   background: var(--dsw-alias-bg-layer-2);
   border: 1px solid var(--dsw-alias-border-l3);
@@ -255,6 +256,41 @@
   resize: vertical;
   min-height: 80px;
 }
+.dsc-setup {
+  gap: 12px;
+}
+.dsc-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 224px), 1fr));
+  gap: 12px 16px;
+}
+.dsc-setup .dsc-row {
+  align-items: baseline;
+}
+.dsc-setup .dsc-row button {
+  flex-shrink: 0;
+}
+.dsc-setup label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.dsc-setup input {
+  width: 100%;
+  min-width: 0;
+  font-size: 14px;
+  padding-inline: 11px;
+}
+.dsc-setup summary {
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--dsw-alias-label-secondary);
+}
+.dsc-setup p,
+.dsc-setup details small {
+  margin-top: 5px;
+}
+.dsc-setup input:focus,
 .dsc-settings textarea:focus {
   outline: 2px solid var(--dsw-static-blue-500, #4974e0);
   outline-offset: -1px;

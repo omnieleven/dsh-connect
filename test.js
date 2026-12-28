@@ -830,12 +830,11 @@ test("device administration requires a loopback Web owner and an intentional loc
       },
     },
   };
-  installAdmin(
-    ctx,
-    { name: "Studio", url: "https://example.org" },
+  installAdmin(ctx, {
+    cfg: { name: "Studio", url: "https://example.org" },
     db,
-    () => true,
-  );
+    online: () => true,
+  });
   assert.equal(route.auth, "required");
   const owner = { principal: { kind: "owner" } };
   const headers = {

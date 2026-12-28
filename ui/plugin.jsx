@@ -690,10 +690,139 @@ function Hosts({ api, state, origin, t }) {
     </div>
   );
 }
+// Replaced once when the npm publisher wraps the unscoped client. Plugin
+// Manager keys bundle slots by the installed name, not by the client ID.
+const npmPackage = "__DSH_CONNECT_NPM_PACKAGE__";
+const desktop = () =>
+  window === top &&
+  location.protocol === "dsh-app:" &&
+  location.host === "app" &&
+  typeof window.dshDesktopBoot?.ready === "function";
+
+function Activation({ onOpenDetails }) {
+  useEffect(() => {
+    onOpenDetails();
+  }, []);
+  return null;
+}
+
+function Setup({ data, load, busy, t }) {
+  const secret = useRef(null);
+  const [name, setName] = useState("DSH");
+  const [url, setUrl] = useState("");
+  const [relay, setRelay] = useState("");
+  if (data.setup !== "newHost" || !desktop())
+    return (
+      <div className="dsc-stack" data-connect-setup="manual">
+        <strong>{t("setupTitle")}</strong>
+        <p role="status">
+          {t(data.setup === "newHost" ? "setupCLI" : data.setup)}
+        </p>
+        <small>{t("existingHost")}</small>
+      </div>
+    );
+
+  function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    const token = secret.current.value.trim();
+    secret.current.value = "";
+    load(
+      { "x-connect-setup": "1", "content-type": "application/json" },
+      false,
+      JSON.stringify({ name, url: url.trim(), relay: relay.trim(), token }),
+    );
+  }
+  return (
+    <form
+      className="dsc-stack dsc-setup"
+      data-connect-setup="desktop"
+      onSubmit={submit}
+      autoComplete="off"
+      aria-busy={busy}
+    >
+      <div>
+        <strong>{t("setupTitle")}</strong>
+        <p>
+          {t("setupIntro")}{" "}
+          <a
+            href={"https://github.com/" + npmPackage.slice(1) + "#readme"}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t("deployGuide")} ↗︎
+          </a>
+        </p>
+      </div>
+      <div className="dsc-fields">
+        <label>
+          {t("setupName")}
+          <input
+            required
+            maxLength={100}
+            value={name}
+            disabled={busy}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <label>
+          {t("setupUrl")}
+          <input
+            type="url"
+            inputMode="url"
+            required
+            maxLength={1024}
+            placeholder="https://app.example.org"
+            value={url}
+            disabled={busy}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+        </label>
+        <label>
+          {t("setupRelay")}
+          <input
+            type="url"
+            inputMode="url"
+            maxLength={1024}
+            placeholder={t("sameSite")}
+            value={relay}
+            disabled={busy}
+            onChange={(e) => setRelay(e.target.value)}
+          />
+        </label>
+        <label>
+          {t("setupToken")}
+          <input
+            ref={secret}
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            required
+            maxLength={128}
+            placeholder={t("tokenHint")}
+            disabled={busy}
+          />
+        </label>
+      </div>
+      <small>{t("privateToken")}</small>
+      {data.error && <p role="alert">{t(data.error)}</p>}
+      <div className="dsc-row">
+        <details>
+          <summary>{t("reuseHost")}</summary>
+          <small>{t("existingHost")}</small>
+        </details>
+        <Button variant="primary" type="submit" disabled={busy}>
+          {t(busy ? "verifying" : "saveConnect")}
+        </Button>
+      </div>
+    </form>
+  );
+}
 function Owner({ data, load, busy, t }) {
   const [copied, setCopied] = useState(false);
   const [revoke, setRevoke] = useState("");
-  if (!data) return null;
+  if (!data) return busy ? <p role="status">{t("loadingHost")}</p> : null;
+  if (data.setup) return <Setup data={data} load={load} busy={busy} t={t} />;
   const { invite, pending, host, online, devices } = data;
   return (
     <div className="dsc-stack">
@@ -817,6 +946,9 @@ function Owner({ data, load, busy, t }) {
     </div>
   );
 }
+// The sidebar dialog can open on top of Plugins or Settings. Invalidate
+// sibling panels after a mutation, without sharing a secret or an invite QR.
+const localPanels = new Map();
 function Settings({ api, embedded = false, t }) {
   const state = useConnect(api);
   const [owner, setOwner] = useState(state.local);
@@ -824,7 +956,7 @@ function Settings({ api, embedded = false, t }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
-  async function load(headers = {}, silent = false) {
+  async function load(headers = {}, silent = false, body) {
     const id = ++seq.current;
     if (!silent) setBusy(true);
     setError("");
@@ -832,9 +964,18 @@ function Settings({ api, embedded = false, t }) {
       const r = await fetch("/__connect", {
         method: "POST",
         headers: { "x-connect-local": "1", ...headers },
+        body,
+        cache: "no-store",
+        redirect: "error",
       });
-      if (!r.ok) throw Error();
+      if (!r.ok)
+        throw Error(
+          [401, 403].includes(r.status) ? "ownerLogin" : "hostUnavailable",
+        );
       const result = await r.json();
+      if (!result.error && Object.keys(headers).length)
+        for (const [panel, refresh] of localPanels)
+          if (panel !== seq) refresh();
       if (seq.current === id) {
         setData((before) => ({
           ...result,
@@ -845,23 +986,33 @@ function Settings({ api, embedded = false, t }) {
               : undefined),
         }));
       }
-    } catch {
+    } catch (error) {
       if (seq.current === id) {
         setData(null);
-        setError("ownerLogin");
+        setError(
+          error.message === "ownerLogin" ? "ownerLogin" : "hostUnavailable",
+        );
       }
     } finally {
       if (seq.current === id) setBusy(false);
     }
   }
   useEffect(() => {
-    if (state.local) load();
+    if (!state.local) return;
+    localPanels.set(seq, () => load({}, true));
+    load();
     return () => {
+      localPanels.delete(seq);
       seq.current++;
     };
   }, [state.local]);
   useEffect(() => {
-    if (!owner || !data?.pending || busy) return;
+    if (!owner || !data?.host || busy) return;
+    if (!data.pending) {
+      if (data.online) return;
+      const retry = setTimeout(() => load({}, true), 5000);
+      return () => clearTimeout(retry);
+    }
     const remaining = data.pending.until - Date.now();
     const timer = setTimeout(
       () => {
@@ -890,7 +1041,7 @@ function Settings({ api, embedded = false, t }) {
   return (
     <div className="dsc-settings" data-connect-settings="">
       {embedded && <h2>DSH Connect</h2>}
-      {state.local && (
+      {state.local && data?.host && (
         <div className="dsc-tabs">
           <button
             type="button"
@@ -921,10 +1072,10 @@ function Settings({ api, embedded = false, t }) {
           <Button onClick={() => load()}>{t("refresh")}</Button>
         </div>
       )}
-      {owner ? (
+      {owner || data?.setup ? (
         <Owner data={data} busy={busy} load={load} t={t} />
       ) : (
-        <Hosts api={api} state={state} origin={data?.host.url} t={t} />
+        <Hosts api={api} state={state} origin={data?.host?.url} t={t} />
       )}
     </div>
   );
@@ -973,7 +1124,13 @@ function Overlay({ api, t }) {
 export function apply(ctx) {
   let api = window.__DSH_CONNECT__;
   if (!api) {
-    if (window !== top || location.hostname !== "127.0.0.1") return;
+    if (
+      !desktop() &&
+      (window !== top ||
+        location.protocol !== "http:" ||
+        location.hostname !== "127.0.0.1")
+    )
+      return;
     let storage;
     try {
       storage = window.localStorage;
@@ -999,6 +1156,11 @@ export function apply(ctx) {
     order: 10,
   });
   slot("shell.overlay", Overlay, { id: "dsh-connect" });
+  if (npmPackage.startsWith("@")) {
+    slot("plugins.bundle.config", Settings, { key: npmPackage });
+    if (api.getSnapshot().local)
+      slot("plugins.bundle.activation", Activation, { key: npmPackage });
+  }
   slot("settings.section", (props) => <Settings {...props} embedded />, {
     id: "dsh-connect",
     label: () => "DSH Connect",

@@ -1,16 +1,12 @@
-# DSH Connect 0.7.1
+# DSH Connect 0.7.2
 
 English · [简体中文](RELEASE.zh-CN.md)
 
-## New session
+## Desktop setup
 
-Fixed the unresponsive **New session** button and brand shortcut in a populated chat. Each action uses the active host after reconnecting or switching. DSH still controls creation permissions. Cached chats remain readable offline, and creation resumes when the host reconnects.
-
-Switching hosts no longer waits for a close acknowledgement from the previous connection. A lost reply could block the next workspace even after authentication.
-
-Update the Web client at the same origin. Existing hosts and pairings keep working. Installed apps check for updates in the background when opened online. The page and the activating Service Worker now share one cache write for the startup files. Reopen after the download to use the new client. If the old version is still open, close all tabs and windows for the site and reopen it. Keep website data intact. Private browsing can discard pairings and offline files when the last window closes.
-
-To roll back a static site, restore all files of the previous Web ZIP at the same origin. Reopen online to refresh the installed client. Keep the site data and existing host configuration. Rolling back to 0.7.0 also restores its New session bug.
+- Fixed an npm bundle that could show Running while leaving Desktop without a configuration panel. Choose **Enable now**, then **Plugins → DSH Connect → Settings**. The sidebar and DSH settings use the same panel.
+- New hosts persist only after the relay accepts registration. Issue invitations, inspect devices and revoke access from Desktop. Existing absolute host paths keep working.
+- From 0.7.1, upgrade just the [host plugin](DESKTOP.md). Keep your Web deployment, relay, private host directory, site data and pairings.
 
 ## Supported hosts
 
@@ -39,9 +35,9 @@ Switching between the two keeps the same document, React root, sidebar and modul
 - A fresh app window opens the last selection and reauthenticates in the background. The native composer waits for the host. Archived or removed sessions drop out on synchronization.
 - Startup uses the published DSH modules listed in `web/pins.json`. The browser checks the combined script against a fixed integrity hash. The live handoff requires a matching host manifest. On the first visit after this upgrade, open the workspace online once to initialize the encrypted index.
 
-## Upgrade
+## Upgrade and rollback
 
-Keep the same browser origin, Worker, private directory and device profile. Save unfinished work. Rebuild with `npm ci` and `npm run build`, then deploy the Web client and reopen it online. The previous Connect 0.4.0-rc.3 host plugin on DSH 0.3.0-rc.5 remains usable while you update the host separately. Restart the host when installing the new plugin. Existing v1 rooms and pairings carry over. A new DSH release may migrate local session data. Back up the DSH profile before upgrading the host.
+Back up the DSH and Connect directories. Use one package variant per profile. For a scoped bundle, enter the updated package spec or verified bundle path in **Install a third-party plugin**, then enable it. A rollback to 0.7.1 requires an explicit `CONNECT_DIR` and the management CLI.
 
 ## Reading size
 
@@ -49,15 +45,15 @@ In the Web app open **My hosts → Reading size on this device** or **Settings �
 
 ## Installation files
 
-- `dsh-connect-0.7.1.zip` contains the source and lockfile for the [Cloudflare and Node setup](README.md).
-- `dsh-connect-0.7.1.tgz` contains the host plugin and compiled settings UI. Use it as a file dependency in [Desktop](DESKTOP.md) or a separate standalone DSH project. The package is marked private to prevent unintended registry publication.
-- `dsh-connect-web-0.7.1.zip` contains only the static Web deployment. Serve its contents at the root of a dedicated HTTPS site. The relay and host are separate services.
+- `dsh-connect-0.7.2.zip` contains the source and lockfile for the [Cloudflare and Node setup](README.md).
+- `dsh-connect-0.7.2.tgz` contains the host plugin and compiled settings UI. Use it as a file dependency in [Desktop](DESKTOP.md) or a separate standalone DSH project. The package is marked private to prevent unintended registry publication.
+- `dsh-connect-web-0.7.2.zip` contains only the static Web deployment. Serve its contents at the root of a dedicated HTTPS site. The relay and host are separate services.
 
 Obtain `SHA256SUMS` from a trusted release. With all three files in one directory, use `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. For a single file, compare its SHA-256 to the matching line.
 
 ## Online and offline compatibility
 
-Online access requires the exact host release and commit listed above, a compatible profile and the Connect plugin. An existing Desktop installation uses its own profile and the local command line for device management. Keep a single DSH process for that profile.
+Online access requires the exact host release and commit listed above, a compatible profile and the Connect plugin. An existing Desktop installation manages devices in its own profile. Keep a single DSH process for that profile.
 
 Offline startup additionally requires a previous successful connection at the same origin, a saved index and a complete match to one pinned set of 21 client modules. This release includes the npm and macOS Apple silicon Desktop sets for both versions. Other builds may be usable online. An unknown or mixed set waits for the host. Browser storage eviction and expiration can require an online visit. Text caching is opt-in. A device offline during revocation may still display previously saved text until expiry.
 
