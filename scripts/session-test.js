@@ -42,6 +42,9 @@ async function connected(folder) {
 }
 async function checkPairings() {
   await paired(page);
+  await savedDevices();
+}
+async function savedDevices() {
   assert.equal(new URL(page.url()).origin, address());
   for (const [folder, id] of devices)
     assert(
@@ -260,6 +263,15 @@ async function client() {
     ).searchParams.get("v"),
   );
 }
+async function installedVersion() {
+  await waitForInstall();
+  assert.equal(await client(), site.current.client);
+  assert.equal(
+    await page.evaluate(() => navigator.serviceWorker.controller.scriptURL),
+    site.origin + "/connect-sw.js?v=" + site.current.version,
+    "The active worker must match the installed Web ZIP",
+  );
+}
 async function transition(phase) {
   // A cached launch checks for new bytes at the old worker URL. Once the
   // updated document opens, it registers the same bytes at its versioned
@@ -272,7 +284,10 @@ async function transition(phase) {
     if (restart) await restartBrowser();
     page = await tab(installed);
     await page.goto(site.origin, { waitUntil: "domcontentloaded" });
-    await checkPairings();
+    // The first document can still be the cached version. Its worker may
+    // retire while serving DSH modules. Verify its stored identities now
+    // and require a live DSH connection on the fully activated version.
+    await savedDevices();
     await waitForInstall(true);
     const waiting = await page.evaluate(
       async () =>
@@ -294,9 +309,8 @@ async function transition(phase) {
         : "reopening the cached document",
     );
   }
-  await waitForInstall();
-  assert.equal(await client(), site.current.client);
   await checkPairings();
+  await installedVersion();
   console.log(phase, "loaded the expected Web ZIP with unchanged pairings");
 }
 try {
@@ -322,8 +336,7 @@ try {
   await sample(page, 3, "Original chat", "ORIGINAL");
   const original = await selected();
   if (site) {
-    assert.equal(await client(), site.current.client);
-    await waitForInstall();
+    await installedVersion();
     await read(original, "ORIGINAL");
     console.log("Baseline connected with an existing conversation");
     site.upgrade();
@@ -334,7 +347,7 @@ try {
   if (site) {
     await page.reload({ waitUntil: "domcontentloaded" });
     await checkPairings();
-    assert.equal(await client(), site.current.client);
+    await installedVersion();
     await select(first, "Fixture reply connect-test-alpha from Mobile");
     console.log("First reply persisted after refresh");
   }
@@ -368,7 +381,7 @@ try {
   await select(final, "Fixture reply connect-test-echo from Mobile");
   await select(original, "ORIGINAL");
   if (site) {
-    assert.equal(await client(), site.current.client);
+    await installedVersion();
     site.rollback();
     await transition("Rollback");
     await select(first, "Fixture reply connect-test-alpha from Mobile");

@@ -154,7 +154,7 @@ jobs:
           sha256sum --strict -c SHA256SUMS
           gh release download v0.7.0 --pattern dsh-connect-web-0.7.0.zip \
             --output "$RUNNER_TEMP/baseline.zip"
-      - name: Prepare two disposable DSH hosts and a mobile browser
+      - name: Prepare two disposable DSH hosts
         env:
           FIRST: ${{ matrix.first }}
           SECOND: ${{ matrix.second }}
@@ -165,7 +165,8 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/second" --ignore-scripts --no-fund --no-audit "@deepseek-ai/dsh@$SECOND"
           test "$("$RUNNER_TEMP/first/node_modules/.bin/dsh" --version)" = "$FIRST"
           test "$("$RUNNER_TEMP/second/node_modules/.bin/dsh" --version)" = "$SECOND"
-          node node_modules/playwright-core/cli.js install --with-deps "$TEST_ENGINE"
+      - name: Install the mobile browser and its system libraries
+        run: node node_modules/playwright-core/cli.js install --with-deps "$TEST_ENGINE"
       - name: Upgrade the installed site, send to both hosts, reload and roll back
         run: |
           export DSH_BIN="$RUNNER_TEMP/first/node_modules/.bin/dsh"
@@ -184,6 +185,8 @@ jobs:
           if [ "$status" != 0 ]; then
             if grep -q 'browserType.launch:' "$log"; then
               echo "::error::The isolated profile could not launch the test browser"
+            elif grep -q 'The active worker must match' "$log"; then
+              echo "::error::The active worker version differs from the installed Web ZIP"
             elif grep -q 'Verified startup files missing' "$log"; then
               echo "::error::The installed worker did not retain the expected Web ZIP files"
             elif grep -q 'Web ZIP update did not progress' "$log"; then

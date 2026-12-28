@@ -61,8 +61,8 @@ export async function serveArchives(previous, directory) {
     matching.length === 1 && matching[0] === hash(zip) + "  " + filename,
     "Web ZIP checksum mismatch",
   );
-  const original = readSite(old, false);
-  const candidate = readSite(zip, true);
+  const original = { ...readSite(old, false), version: "0.7.0" };
+  const candidate = { ...readSite(zip, true), version };
   assert.notEqual(
     original.client,
     candidate.client,
