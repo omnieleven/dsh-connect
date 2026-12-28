@@ -36,7 +36,9 @@ The runner starts two real DSH instances with temporary home directories, worksp
 
 For mixed releases, set `DSH_BIN` and `SECOND_DSH_BIN` to separate official 0.4.0-rc.1 and 0.3.0-rc.5 executables. Run `node scripts/e2e.js switch-test.js`, then swap the paths. After a build, `TEST_ENGINE=webkit node scripts/e2e.js scripts/library-test.js scripts/resume-test.js scripts/continuity-test.js` exercises the reopen test with Playwright WebKit. Substitute `firefox` for Gecko. Install the selected Playwright engine and its system libraries first.
 
-The individual browser scripts may issue invites, revoke devices and update DSH settings. Run them through the runner to keep these changes in temporary profiles. No model calls are needed.
+Run `npm run test:browser -- scripts/session-test.js` for mobile session creation. A separate pair of temporary hosts uses a deterministic local model. The test starts in a populated chat and checks the first reply, offline recovery, host switches and persisted history. It simulates an installed app by default. Set `TEST_WEB_MODE=browser` for a browser tab or `TEST_ENGINE=webkit` for WebKit. Swap `DSH_BIN` and `SECOND_DSH_BIN` to reverse the host versions. Check a physical iPhone separately.
+
+The individual browser scripts may issue invites, revoke devices and update DSH settings. Run them through the runner to keep these changes in temporary profiles. No external model account or API key is needed.
 
 ## Changing the UI or DSH version
 
@@ -71,9 +73,29 @@ The same test holds frames on both sockets to exercise a late original and a sil
 
 ## GitHub Releases
 
-Update `.github/release/notes.md` for the next stable version. Start it with `# DSH Connect vMAJOR.MINOR.PATCH` and set the matching version in the package and lockfile. After review, push the matching Git tag. The Release workflow tests the tagged code, performs a Cloudflare dry run, and builds the plugin, source ZIP, static site ZIP and `SHA256SUMS`. A separate job checks the tag and files, uploads them to a draft, downloads them again and publishes only after verification. It never deploys a site or publishes to npm.
+Set the matching version in the package and lockfile. Update `.github/release/notes.md` and start it with `# DSH Connect vMAJOR.MINOR.PATCH`.
 
-For a tag that predates the workflow, run **Actions → Release → Run workflow** on the default branch with the existing tag. Supply the SHA-256 of an independently reviewed `SHA256SUMS` to require byte-for-byte agreement. Retries leave published assets untouched. The workflow will stop if a draft or any file fails validation.
+The **Release** workflow rehearses the build and browser tests on pull requests with read-only access. It runs them again for the exact tag before a public release. The build checks the source, tests the Worker and self-hosted relay, and packages the plugin, source ZIP, static Web ZIP and `SHA256SUMS`. Two jobs download that same artifact, verify the checksum manifest against the build output and compare every file in the Web ZIP with a clean build.
+
+Each browser uses a fresh profile in a temporary directory. The browser exits and reopens with that same profile at upgrade and rollback. It starts with the published 0.7.0 Web ZIP at a loopback origin. It pairs with a disposable host, imports a populated chat and upgrades the site in place. WebKit on macOS simulates a standalone app and Chromium on Linux simulates a browser tab. The two runs reverse the 0.3 and 0.4 hosts. A tap must reach the selected host once, display the returned session and show the first reply from its local model. The tests verify refresh, switching hosts, unchanged device pairings and reading old and new conversations after rollback. They never clear storage to force an update. The previous Web ZIP has a pinned SHA-256. A fork without that release can set the repository variable `BASELINE_REPOSITORY` to the upstream `owner/repository`.
+
+To reproduce, use a clean checkout at the tested commit and a new output directory. Set `DSH_BIN` and `SECOND_DSH_BIN` as described above. Download the previous Web ZIP from the 0.7.0 release. You can also use an unpacked Actions artifact for the last two commands.
+
+```sh
+npm ci --ignore-scripts
+npm run build
+export PLAYWRIGHT_BROWSERS_PATH="$PWD/../browsers"
+node node_modules/playwright-core/cli.js install chromium webkit
+python3 .github/release/package.py v0.7.1 ../assets
+(cd ../assets && sha256sum -c SHA256SUMS)
+TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.0.zip ../assets
+first="$DSH_BIN"
+TEST_ENGINE=chromium TEST_WEB_MODE=browser DSH_BIN="$SECOND_DSH_BIN" SECOND_DSH_BIN="$first" npm run test:web-archive -- ../dsh-connect-web-0.7.0.zip ../assets
+```
+
+After review, push the matching Git tag. Both browser jobs must pass before the publication job gains write access. It verifies the tag and files, uploads them to a draft, downloads them again and publishes only after verification. This workflow never deploys a site or publishes to npm.
+
+To retry an existing tag that supports these tests, use **Actions → Release → Run workflow** on the default branch. Supply the SHA-256 of a reviewed `SHA256SUMS` to require byte-for-byte agreement. Retries leave published assets untouched. Mismatched drafts or attachments stop publication.
 
 ## npm distribution
 

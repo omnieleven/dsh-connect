@@ -21,7 +21,7 @@ In a terminal in the directory containing the verified tarball, set these shell 
 DSH_CLI="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 PROFILE="${DSH_HOME:-$HOME/.dsh}/profiles/desktop"
 test -x "$DSH_CLI" && test -f "$PROFILE/package.json" &&
-  "$DSH_CLI" plugin --profile desktop add "$PWD/dsh-connect-0.7.0.tgz"
+  "$DSH_CLI" plugin --profile desktop add "$PWD/dsh-connect-0.7.1.tgz"
 MANAGE="$PROFILE/node_modules/dsh-connect/manage.js"
 ```
 

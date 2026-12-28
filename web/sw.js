@@ -29,8 +29,15 @@ async function complete() {
   const urls = new Set((await cache.keys()).map((r) => r.url));
   return app.files.every(([path]) => urls.has(location.origin + path));
 }
-let preparing;
-async function prepare() {
+// Claiming a tab during activation can immediately trigger connect:prepare.
+// WebKit can append both concurrent addAll results to the same cache.
+let preparing, filling;
+function prepare() {
+  return (filling ??= fillCache().finally(() => {
+    filling = undefined;
+  }));
+}
+async function fillCache() {
   const cache = await caches.open(cacheName);
   if (!(await complete()))
     await cache.addAll(

@@ -1,6 +1,16 @@
-# DSH Connect 0.7.0
+# DSH Connect 0.7.1
 
 English · [简体中文](RELEASE.zh-CN.md)
+
+## New session
+
+Fixed the unresponsive **New session** button and brand shortcut in a populated chat. Each action uses the active host after reconnecting or switching. DSH still controls creation permissions. Cached chats remain readable offline, and creation resumes when the host reconnects.
+
+Switching hosts no longer waits for a close acknowledgement from the previous connection. A lost reply could block the next workspace even after authentication.
+
+Update the Web client at the same origin. Existing hosts and pairings keep working. Installed apps check for updates in the background when opened online. The page and the activating Service Worker now share one cache write for the startup files. Reopen after the download to use the new client. If the old version is still open, close all tabs and windows for the site and reopen it. Keep website data intact. Private browsing can discard pairings and offline files when the last window closes.
+
+To roll back a static site, restore all files of the previous Web ZIP at the same origin. Reopen online to refresh the installed client. Keep the site data and existing host configuration. Rolling back to 0.7.0 also restores its New session bug.
 
 ## Supported hosts
 
@@ -39,9 +49,9 @@ In the Web app open **My hosts → Reading size on this device** or **Settings �
 
 ## Installation files
 
-- `dsh-connect-0.7.0.zip` contains the source and lockfile for the [Cloudflare and Node setup](README.md).
-- `dsh-connect-0.7.0.tgz` contains the host plugin and compiled settings UI. Use it as a file dependency in [Desktop](DESKTOP.md) or a separate standalone DSH project. The package is marked private to prevent unintended registry publication.
-- `dsh-connect-web-0.7.0.zip` contains only the static Web deployment. Serve its contents at the root of a dedicated HTTPS site. The relay and host are separate services.
+- `dsh-connect-0.7.1.zip` contains the source and lockfile for the [Cloudflare and Node setup](README.md).
+- `dsh-connect-0.7.1.tgz` contains the host plugin and compiled settings UI. Use it as a file dependency in [Desktop](DESKTOP.md) or a separate standalone DSH project. The package is marked private to prevent unintended registry publication.
+- `dsh-connect-web-0.7.1.zip` contains only the static Web deployment. Serve its contents at the root of a dedicated HTTPS site. The relay and host are separate services.
 
 Obtain `SHA256SUMS` from a trusted release. With all three files in one directory, use `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. For a single file, compare its SHA-256 to the matching line.
 

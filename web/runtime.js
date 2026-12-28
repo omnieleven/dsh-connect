@@ -53,6 +53,40 @@ export function consumersFirst(rows) {
     .reverse()
     .sort((a, b) => Number(b.id === runner) - Number(a.id === runner));
 }
+// Cordis removes entries in the order they first mounted. When a cached
+// workspace grows into a live one, its gateway predates the live plugins.
+// Withdraw those consumers, then the remote namespaces, then the gateway.
+// Each step only removes rows from the authenticated graph. The last sync
+// to the resident shell releases the connection and type registry.
+export function teardownGraphs(graph, shell) {
+  if (!graph.entries.some((row) => row.id === prefix + "api-gateway"))
+    return [];
+  const keep = new Set([
+    ...shell.entries.map((row) => row.id),
+    prefix + "client-connection",
+    prefix + "typert-registry",
+    prefix + "api-gateway",
+    prefix + "api-remotes",
+  ]);
+  const stages = [];
+  let size = graph.entries.length;
+  for (const remove of [null, "api-remotes", "api-gateway"]) {
+    if (remove) keep.delete(prefix + remove);
+    const entries = graph.entries.filter((row) => keep.has(row.id));
+    if (entries.length < size) {
+      stages.push({
+        ...graph,
+        entries,
+        batches: graph.batches.filter((batch) =>
+          batch.entries.every((id) => keep.has(id)),
+        ),
+      });
+      size = entries.length;
+    }
+  }
+  return stages;
+}
+
 export function scriptKey(url, sri, sid) {
   if (!sri) return sid + ":" + url;
   if (!/^sha256-[A-Za-z0-9+/]{43}=$/.test(sri))
@@ -656,6 +690,10 @@ export function browserRuntime(language, createRpc) {
         try {
           await session.drain?.();
           await drainInspect(session);
+          if (session.mounted) {
+            for (const stage of teardownGraphs(session.graph, base))
+              await context.modules.entries.sync(stage);
+          }
         } finally {
           await context.modules.entries.sync(base);
         }

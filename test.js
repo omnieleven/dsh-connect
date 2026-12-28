@@ -277,6 +277,7 @@ test("manual disconnect closes an active transport even if storage becomes read-
 
 import {
   consumersFirst,
+  teardownGraphs,
   scriptKey,
   sessionRequests,
   withSettings,
@@ -309,6 +310,114 @@ test("reading follows the last active tab, independently of automatic connection
   };
   assert(!early.current());
 });
+import { gateway } from "./web/bridge.js";
+import { once } from "node:events";
+
+function testSocket(t, localMode = false) {
+  const link = new AbortController();
+  const session = {
+    sid: "test",
+    prefix: "/_dsh/test/",
+    link,
+    localMode,
+    request({ data, ports }) {
+      assert.deepEqual(data, {
+        sid: "test",
+        path: "/api/remote.mux",
+        socket: true,
+      });
+      this.peer = ports[0];
+    },
+  };
+  const socket = gateway(
+    session,
+    "https://example.org/_dsh/test/api/remote.mux",
+  );
+  t.after(() => {
+    link.abort();
+    session.peer?.close();
+    socket.close();
+  });
+  return { socket, session, link, peer: session.peer };
+}
+
+test(
+  "closing a DSH socket releases the old workspace without a peer acknowledgement",
+  { timeout: 3000 },
+  async (t) => {
+    const { socket, peer, link } = testSocket(t);
+    const events = [];
+    for (const type of ["open", "message", "close"])
+      socket.addEventListener(type, () => events.push(type));
+    const opened = once(socket, "open");
+    peer.postMessage({ t: "open" });
+    await opened;
+    const notified = once(peer, "message");
+    const finished = once(socket, "close");
+    // The upstream gateway waits for every close event on disposal. Nothing
+    // on the old carrier may reopen this socket or delay the next workspace.
+    peer.postMessage({ t: "data", data: "late" });
+    socket.close();
+    socket.close();
+    assert.equal(socket.readyState, 2);
+    assert.throws(() => socket.send("late"), /offline/);
+    await finished;
+    assert.equal(socket.readyState, 3);
+    assert.deepEqual(await notified, [{ t: "closed" }]);
+    link.abort();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(events, ["open", "close"]);
+  },
+);
+
+test(
+  "the old carrier closes only its own DSH socket, including during a handshake",
+  { timeout: 3000 },
+  async (t) => {
+    const { socket, session, link, peer } = testSocket(t);
+    const current = testSocket(t);
+    session.link = current.link;
+    let closed = 0;
+    socket.addEventListener("close", () => closed++);
+    const finished = once(socket, "close");
+    peer.postMessage({ t: "open" });
+    link.abort();
+    await finished;
+    socket.close();
+    assert.equal(socket.readyState, 3);
+    const opened = once(current.socket, "open");
+    current.peer.postMessage({ t: "open" });
+    await opened;
+    assert.equal(current.socket.readyState, 1);
+    const ended = once(current.socket, "close");
+    current.peer.postMessage({ t: "closed" });
+    await ended;
+    current.link.abort();
+    assert.equal(current.socket.readyState, 3);
+    assert.equal(closed, 1);
+  },
+);
+
+test(
+  "an offline DSH socket stays local and closes exactly once",
+  { timeout: 3000 },
+  async (t) => {
+    const { socket, session, link } = testSocket(t, true);
+    assert.equal(session.peer, undefined);
+    assert.equal(socket.readyState, 0);
+    const finished = once(socket, "close");
+    let closed = 0;
+    socket.addEventListener("close", () => closed++);
+    link.abort();
+    assert.equal(socket.readyState, 0);
+    socket.close();
+    socket.close();
+    await finished;
+    assert.equal(closed, 1);
+    assert.equal(socket.readyState, 3);
+  },
+);
+
 import { manifestReader, manifestUpdate } from "./plugin.js";
 
 test("host teardown waits for RPC decoding and blocks old follow-up reads", async () => {
@@ -368,6 +477,45 @@ test("DSH modules dispose clients before removing the gateways they call", () =>
   ];
   assert.equal(new Set(consumersFirst(cycle)).size, 2);
 });
+test("teardown keeps the old DSH gateway alive until all its consumers are gone", () => {
+  const api = (name) => "@deepseek-ai/dsh-" + name;
+  const connection = api("client-connection");
+  const registry = api("typert-registry");
+  const gateway = api("api-gateway");
+  const remotes = api("api-remotes");
+  const shell = { entries: [{ id: "dsh-connect" }, { id: "layout" }] };
+  const boot = { entries: ["dsh-connect", "layout"] };
+  for (const additions of [
+    [connection, registry, remotes, "cached-chat", gateway, "live-plugin"],
+    ["live-plugin", "cached-chat", remotes, gateway, registry, connection],
+  ]) {
+    const graph = {
+      rev: "live",
+      release: { version: "test" },
+      entries: [...shell.entries, ...additions.map((id) => ({ id }))],
+      batches: [boot, ...additions.map((id) => ({ entries: [id] }))],
+    };
+    const original = structuredClone(graph);
+    const plan = teardownGraphs(graph, shell);
+    const retained = [connection, registry, gateway, remotes];
+    assert.equal(plan.length, 3);
+    for (const stage of plan) {
+      const expected = [...boot.entries, ...retained].sort();
+      assert.deepEqual(stage.entries.map((row) => row.id).sort(), expected);
+      assert.deepEqual(
+        stage.batches.flatMap((b) => b.entries).sort(),
+        expected,
+      );
+      assert.equal(stage.release, graph.release);
+      assert.equal(stage.rev, graph.rev);
+      assert(stage.entries.every((row) => graph.entries.includes(row)));
+      retained.pop();
+    }
+    assert.deepEqual(graph, original);
+  }
+  assert.deepEqual(teardownGraphs(shell, shell), []);
+});
+
 test("script reuse requires authenticated data and a verified content digest", async () => {
   const url = "plugins/??@deepseek-ai/dsh-example/client.js&rev=0123456789ab";
   const graph = { entries: [{ url }, { isolation: { script: true } }] };
@@ -1441,6 +1589,129 @@ test("automatic direct probes stay enabled and recover their full window after t
   assert.equal(map.size, 0);
 });
 
+test(
+  "worker activation and a newly claimed tab share one startup cache write",
+  { timeout: 5000 },
+  async (t) => {
+    const start = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    const handlers = new Map();
+    let rows = [];
+    let writes = 0;
+    const contents = "public";
+    const integrity =
+      "sha256-" + createHash("sha256").update(contents).digest("base64");
+    const resources = ["client.js", "dsh.js", "shell.js", "dsh.css"].map(
+      (file) => [
+        "/" + file + "?v=" + "a".repeat(20),
+        integrity,
+        contents.length,
+      ],
+    );
+    const cache = {
+      keys: async () => rows,
+      match: async () => new Response(contents),
+      async addAll(requests) {
+        writes++;
+        start.resolve();
+        await finish.promise;
+        rows = requests;
+      },
+    };
+    const origin = "https://example.org";
+    let previous = true;
+    const globals = {
+      location: { origin },
+      __CONNECT_APP__: { id: "test", files: resources },
+      self: {
+        navigator: { onLine: true },
+        clients: { claim: async () => {} },
+        addEventListener: (name, handle) => handlers.set(name, handle),
+      },
+      caches: {
+        keys: async () => (previous ? ["dsh.connect.shell.previous"] : []),
+        has: async () => true,
+        open: async () => cache,
+        delete: async () => {
+          previous = false;
+        },
+      },
+    };
+    for (const [key, value] of Object.entries(globals)) {
+      const old = Object.getOwnPropertyDescriptor(globalThis, key);
+      t.after(() => {
+        if (old) Object.defineProperty(globalThis, key, old);
+        else delete globalThis[key];
+      });
+      Object.defineProperty(globalThis, key, { value, configurable: true });
+    }
+    await import("./web/sw.js?concurrent");
+    const dispatch = (name) => {
+      let done;
+      handlers.get(name)({
+        data: { type: "connect:prepare" },
+        source: { url: origin + "/" },
+        waitUntil(task) {
+          done = task;
+        },
+      });
+      assert(done);
+      return done;
+    };
+    const activation = dispatch("activate");
+    await start.promise;
+    const tab = dispatch("message");
+    await new Promise((resolve) => setImmediate(resolve));
+    finish.resolve();
+    await Promise.all([activation, tab]);
+    assert.equal(writes, 1);
+    assert.equal(rows.length, 4);
+    assert.equal(previous, false);
+    // Eviction must still allow a later preparation to repopulate this cache.
+    rows = [];
+    await dispatch("message");
+    assert.equal(writes, 2);
+    assert.equal(rows.length, 4);
+  },
+);
+
+import { cachePreparation } from "./web/app.js";
+
+test("the tab waits for activation and only prepares its current, still eligible worker", () => {
+  const messages = [];
+  function installing() {
+    const tab = new EventTarget();
+    tab.state = "activating";
+    tab.postMessage = (message) => messages.push([tab, message.type]);
+    tab.activate = () => {
+      tab.state = "activated";
+      tab.dispatchEvent(new Event("statechange"));
+    };
+    return tab;
+  }
+  let paired = true;
+  const first = installing();
+  const api = { controller: first };
+  const prepare = cachePreparation(api, () => paired);
+  prepare();
+  prepare();
+  assert.equal(messages.length, 0);
+  first.activate();
+  assert.deepEqual(messages, [[first, "connect:prepare"]]);
+  const old = (api.controller = installing());
+  prepare();
+  const current = (api.controller = installing());
+  prepare();
+  old.activate();
+  paired = false;
+  current.activate();
+  assert.equal(messages.length, 1);
+  paired = true;
+  prepare();
+  assert.deepEqual(messages.at(-1), [current, "connect:prepare"]);
+  assert.equal(messages.length, 2);
+});
+
 test("a controlled app can launch offline and checks for an update once without delaying the live transport", async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   const release = Object.getOwnPropertyDescriptor(
@@ -1983,4 +2254,78 @@ test("release checks reject private markers, unreviewed endpoints, maps and enco
       (error) => !error.message.toLowerCase().includes(name),
     );
   inspectText("docs", "https://relay.example.org and http://127.0.0.1");
+});
+
+import { Context } from "@deepseek-ai/cordis";
+import { resident } from "./web/stable.js";
+
+test("the resident sidebar captures a live navigation bridge before the first host", async () => {
+  const ctx = new Context();
+  const calls = [];
+  let start;
+  const sidebar = await ctx.plugin(
+    resident("dsh-client-ui-sidebar", {
+      inject: ["uiWorkspace"],
+      apply(scoped) {
+        // Like DSH, read the service only once, during sidebar setup.
+        const navigation = scoped.get("uiWorkspace");
+        start = (workspaceId) => navigation.startSession(workspaceId);
+      },
+    }),
+  );
+  assert.equal(ctx.get("uiWorkspace"), undefined);
+  start("standby");
+  for (const name of ["first", "second"]) {
+    const host = await ctx.plugin({
+      apply(owner) {
+        owner.provide("uiWorkspace", {
+          startSession: (id) => calls.push([name, id]),
+        });
+      },
+    });
+    start(name + "-workspace");
+    await host.dispose();
+    start("detached");
+  }
+  await sidebar.dispose();
+  assert.deepEqual(calls, [
+    ["first", "first-workspace"],
+    ["second", "second-workspace"],
+  ]);
+});
+
+import { zipSync } from "fflate";
+import { readSite, serveArchives } from "./scripts/web-archive.js";
+
+test("the release fixture rejects changed, incomplete and unexpected ZIP entries", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "connect-web-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const code = Buffer.from("test bundle");
+  const html = Buffer.from("/client.js?v=" + testDigest(code).slice(0, 20));
+  const files = {
+    "client.js": code,
+    "index.html": html,
+    "dsh.js": code,
+    "dsh.css": code,
+    "shell.js": code,
+  };
+  for (const [name, body] of Object.entries(files))
+    writeFileSync(join(root, name), body);
+  const read = (entries, mode = 0o100644) =>
+    readSite(zipSync(entries, { os: 3, attrs: mode << 16 }), true, root);
+  assert.equal(read(files).client, testDigest(code).slice(0, 20));
+  assert.throws(() => read({ "index.html": html }), /Incomplete/);
+  assert.throws(
+    () => read({ ...files, "client.js": Buffer.from("other") }),
+    /differs/,
+  );
+  assert.throws(() => read({ ...files, "secret.txt": code }), /Unexpected/);
+  assert.throws(() => read(files, 0o120777), /regular/);
+  const stale = Buffer.from("no version");
+  writeFileSync(join(root, "index.html"), stale);
+  assert.throws(() => read({ ...files, "index.html": stale }), /Stale HTML/);
+});
+
+test("a different release cannot stand in for the published upgrade baseline", async () => {
+  await assert.rejects(serveArchives("package.json", "."), /published 0.7.0/);
 });

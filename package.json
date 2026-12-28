@@ -1,6 +1,6 @@
 {
   "name": "dsh-connect",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Connect trusted devices to a DeepSeek Harness host over direct or encrypted relay transports",
   "scripts": {
     "test": "node --test test.js",
@@ -13,6 +13,7 @@
     "prepack": "npm run build",
     "test:worker": "node test-worker.js --test",
     "test:browser": "node build.js && node scripts/e2e.js",
+    "test:web-archive": "node scripts/e2e.js --web-archive",
     "check:release": "node scripts/check-release.js"
   },
   "keywords": [
@@ -34,6 +35,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.2.3",
+    "@deepseek-ai/cordis": "4.3.0",
     "@deepseek-ai/dsh-client-connection": "0.4.0-rc.1",
     "@deepseek-ai/dsh-client-locale": "0.4.0-rc.1",
     "@deepseek-ai/dsh-client-modules": "0.4.0-rc.1",
@@ -107,6 +109,9 @@
     "scripts/reading-test.js",
     "scripts/release-safety.js",
     "scripts/resume-test.js",
+    "scripts/session-model.js",
+    "scripts/session-test.js",
+    "scripts/web-archive.js",
     "server.js",
     "start.js",
     "switch-test.js",

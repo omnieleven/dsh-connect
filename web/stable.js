@@ -49,24 +49,20 @@ export function resident(id, plugin) {
   return {
     ...plugin,
     inject: plugin.inject.filter((key) => !hidden.includes(key)),
-    apply(ctx, ...args) {
+    async apply(ctx, ...args) {
       const scoped = ctx.isolate(sidebar ? "uiWorkspace" : "configForms");
       if (sidebar) {
-        let workspace;
-        ctx.inject(["uiWorkspace"], (owner) => {
-          workspace = owner.uiWorkspace;
-          owner.effect(
-            () => () => {
-              workspace = undefined;
-            },
-            "release workspace",
-          );
-        });
-        scoped.provide("uiWorkspace", {
-          startSession: (...args) =>
-            workspace
-              ? workspace.startSession(...args)
-              : window.__DSH_CONNECT__.open(),
+        // The native sidebar reads uiWorkspace during apply(). Cordis only
+        // exposes services from active fibers, so start this bridge first.
+        // Resolve the actual workspace on every click, including after a swap.
+        await scoped.plugin({
+          name: "connect-workspace-navigation",
+          apply(owner) {
+            owner.provide("uiWorkspace", {
+              startSession: (...args) =>
+                ctx.get("uiWorkspace")?.startSession(...args),
+            });
+          },
         });
       } else {
         scoped.provide("configForms", { get: (key) => formBridge(ctx, key) });

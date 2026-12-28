@@ -3,23 +3,42 @@
 import { zipSync, strToU8 } from "fflate";
 import assert from "node:assert/strict";
 
-import { webkit, firefox } from "playwright-core";
-import { launch, mobile, dir, hostConfig } from "./browser.js";
+import { chromium, webkit, firefox } from "playwright-core";
+import {
+  launch,
+  mobile,
+  dir,
+  hostConfig,
+  browserExecutable,
+} from "./browser.js";
 assert.equal(process.env.CONNECT_TEST_FIXTURE, "1", "Run with scripts/e2e.js");
 const engine = process.env.TEST_ENGINE || "chromium";
 assert(["chromium", "webkit", "firefox"].includes(engine));
-export const browser =
-  engine === "webkit"
-    ? await webkit.launch({ executablePath: webkit.executablePath() })
-    : engine === "firefox"
-      ? await firefox.launchPersistentContext("", {
-          ...mobile,
-          isMobile: false,
-          executablePath: firefox.executablePath(),
-        })
-      : await launch();
-export const context =
-  engine === "firefox" ? browser : await browser.newContext(mobile);
+// An installed app retains its profile across browser restarts. The
+// archive runner supplies a separate, disposable path under its temp root.
+const profile = process.env.WEB_PROFILE;
+const regular = Boolean(profile) || engine === "firefox";
+async function openBrowser() {
+  if (regular) {
+    const type = { chromium, webkit, firefox }[engine];
+    return type.launchPersistentContext(profile || "", {
+      ...mobile,
+      isMobile: engine !== "firefox",
+      executablePath:
+        engine === "chromium" ? browserExecutable() : type.executablePath(),
+    });
+  }
+  if (engine === "webkit")
+    return webkit.launch({ executablePath: webkit.executablePath() });
+  return launch();
+}
+export let browser = await openBrowser();
+export let context = regular ? browser : await browser.newContext(mobile);
+export async function restartBrowser() {
+  assert(profile, "A disposable browser profile is required");
+  await browser.close();
+  browser = context = await openBrowser();
+}
 
 export const errors = [];
 
@@ -49,11 +68,11 @@ export async function waitForResult(
 }
 
 export const origin = process.env.TEST_CLIENT || hostConfig(dir).url;
-export async function tab() {
+export async function tab(standalone = true) {
   const p = await context.newPage();
   p.on("pageerror", (e) => errors.push(e.name));
-  await p.addInitScript(() => {
-    Object.defineProperty(navigator, "standalone", { value: true });
+  await p.addInitScript((installed) => {
+    Object.defineProperty(navigator, "standalone", { value: installed });
     Object.defineProperty(window, "__DSH_VIEW__", {
       configurable: true,
       set(value) {
@@ -91,7 +110,7 @@ export async function tab() {
         queue.forEach((fn) => fn());
       }
     };
-  });
+  }, standalone);
   return p;
 }
 export async function sample(
