@@ -451,6 +451,17 @@ try {
             "invalidInvite missingHost unreadable networkLost storageRequired cacheExpired",
           model?.message,
         );
+        // A host can authenticate while DSH still waits on the old gateway.
+        // Only report public lifecycle states, never entry names or URLs.
+        const ctx = window.dshTest;
+        const modules = ctx?.modules;
+        const entries = [...(ctx?.get("loader")?.entries() ?? [])];
+        const busy = (name) =>
+          entries.some(
+            (entry) =>
+              entry.options.name === "@deepseek-ai/dsh-" + name &&
+              entry.fiber?.inertia,
+          );
         return [
           phase || "unknown",
           status || (model?.message ? "other" : "none"),
@@ -458,6 +469,18 @@ try {
           navigator.serviceWorker?.controller ? "controlled" : "uncontrolled",
           model?.hosts?.length === 2 ? "two-hosts" : "single-host",
           ...reached,
+          document.hidden ? "hidden" : "visible",
+          document.querySelector("#root")?.inert ? "inert" : "interactive",
+          modules?.entries.state.getSnapshot().syncing ? "syncing" : "settled",
+          modules?.manifest.modules.length ===
+          window.__DSH_BOOT__?.entries.length
+            ? "shell"
+            : "expanded",
+          ...[
+            "client-connection",
+            "api-gateway",
+            "cordis-client-runner",
+          ].filter(busy),
         ].join(" ");
       })
       .catch(() => "unavailable");

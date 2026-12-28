@@ -309,6 +309,114 @@ test("reading follows the last active tab, independently of automatic connection
   };
   assert(!early.current());
 });
+import { gateway } from "./web/bridge.js";
+import { once } from "node:events";
+
+function testSocket(t, localMode = false) {
+  const link = new AbortController();
+  const session = {
+    sid: "test",
+    prefix: "/_dsh/test/",
+    link,
+    localMode,
+    request({ data, ports }) {
+      assert.deepEqual(data, {
+        sid: "test",
+        path: "/api/remote.mux",
+        socket: true,
+      });
+      this.peer = ports[0];
+    },
+  };
+  const socket = gateway(
+    session,
+    "https://example.org/_dsh/test/api/remote.mux",
+  );
+  t.after(() => {
+    link.abort();
+    session.peer?.close();
+    socket.close();
+  });
+  return { socket, session, link, peer: session.peer };
+}
+
+test(
+  "closing a DSH socket releases the old workspace without a peer acknowledgement",
+  { timeout: 3000 },
+  async (t) => {
+    const { socket, peer, link } = testSocket(t);
+    const events = [];
+    for (const type of ["open", "message", "close"])
+      socket.addEventListener(type, () => events.push(type));
+    const opened = once(socket, "open");
+    peer.postMessage({ t: "open" });
+    await opened;
+    const notified = once(peer, "message");
+    const finished = once(socket, "close");
+    // The upstream gateway waits for every close event on disposal. Nothing
+    // on the old carrier may reopen this socket or delay the next workspace.
+    peer.postMessage({ t: "data", data: "late" });
+    socket.close();
+    socket.close();
+    assert.equal(socket.readyState, 2);
+    assert.throws(() => socket.send("late"), /offline/);
+    await finished;
+    assert.equal(socket.readyState, 3);
+    assert.deepEqual(await notified, [{ t: "closed" }]);
+    link.abort();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(events, ["open", "close"]);
+  },
+);
+
+test(
+  "the old carrier closes only its own DSH socket, including during a handshake",
+  { timeout: 3000 },
+  async (t) => {
+    const { socket, session, link, peer } = testSocket(t);
+    const current = testSocket(t);
+    session.link = current.link;
+    let closed = 0;
+    socket.addEventListener("close", () => closed++);
+    const finished = once(socket, "close");
+    peer.postMessage({ t: "open" });
+    link.abort();
+    await finished;
+    socket.close();
+    assert.equal(socket.readyState, 3);
+    const opened = once(current.socket, "open");
+    current.peer.postMessage({ t: "open" });
+    await opened;
+    assert.equal(current.socket.readyState, 1);
+    const ended = once(current.socket, "close");
+    current.peer.postMessage({ t: "closed" });
+    await ended;
+    current.link.abort();
+    assert.equal(current.socket.readyState, 3);
+    assert.equal(closed, 1);
+  },
+);
+
+test(
+  "an offline DSH socket stays local and closes exactly once",
+  { timeout: 3000 },
+  async (t) => {
+    const { socket, session, link } = testSocket(t, true);
+    assert.equal(session.peer, undefined);
+    assert.equal(socket.readyState, 0);
+    const finished = once(socket, "close");
+    let closed = 0;
+    socket.addEventListener("close", () => closed++);
+    link.abort();
+    assert.equal(socket.readyState, 0);
+    socket.close();
+    socket.close();
+    await finished;
+    assert.equal(closed, 1);
+    assert.equal(socket.readyState, 3);
+  },
+);
+
 import { manifestReader, manifestUpdate } from "./plugin.js";
 
 test("host teardown waits for RPC decoding and blocks old follow-up reads", async () => {
