@@ -6,6 +6,7 @@ English · [简体中文](RELEASE.zh-CN.md)
 
 - Fixed an npm bundle that could show Running while leaving Desktop without a configuration panel. Choose **Enable now**, then **Plugins → DSH Connect → Settings**. The sidebar and DSH settings use the same panel.
 - New hosts persist only after the relay accepts registration. Issue invitations, inspect devices and revoke access from Desktop. Existing absolute host paths keep working.
+- Open **Local access → Connection settings** to edit the Web address, relay address or registration key. A blank relay follows Web. Changing relays requires entering a key and confirming the destination. Failed edits retain the previous settings.
 - From 0.7.1, upgrade just the [host plugin](DESKTOP.md). Keep your Web deployment, relay, private host directory, site data and pairings.
 
 ## Supported hosts

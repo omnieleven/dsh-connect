@@ -66,7 +66,7 @@ function desktopOwner(ctx, req, peer) {
   return auth?.authenticate({ headers: { cookie } })?.peer === peer;
 }
 
-async function setupInput(req) {
+async function setupInput(req, updating) {
   if (Number(req.headers["content-length"]) > 8192) throw Error("invalid");
   const chunks = [];
   let size = 0;
@@ -81,7 +81,16 @@ async function setupInput(req) {
     Array.isArray(value) ||
     typeof value !== "object" ||
     Object.keys(value).some(
-      (k) => !["url", "name", "relay", "token"].includes(k),
+      (k) =>
+        !(updating && k === "revision") &&
+        ![
+          "url",
+          "name",
+          "relay",
+          "token",
+          "confirmWeb",
+          "confirmRelay",
+        ].includes(k),
     )
   )
     throw Error("invalid");
@@ -89,6 +98,9 @@ async function setupInput(req) {
 }
 
 export function installAdmin(ctx, host) {
+  // An Electron protocol request may outlive its renderer. Permit an explicit
+  // cancellation only from the authenticated Desktop and for its operation.
+  let pendingChange;
   ctx.effect(
     () =>
       ctx.webServer.register({
@@ -118,44 +130,64 @@ export function installAdmin(ctx, host) {
           const device = req.headers["x-revoke-device"];
           const revoke = req.headers["x-revoke-invite"];
           const issue = req.headers["x-issue-invite"] === "1";
-          if (req.headers["x-connect-setup"] === "1") {
+          const setup = req.headers["x-connect-setup"] === "1";
+          const update = req.headers["x-connect-update"] === "1";
+          const cancel = req.headers["x-connect-cancel"];
+          let error;
+          if (setup || update || cancel !== undefined) {
             if (
               !desktop ||
-              req.headers["content-type"] !== "application/json" ||
               issue ||
               device ||
-              revoke
+              revoke ||
+              Number(setup) + Number(update) + Number(cancel !== undefined) !==
+                1 ||
+              (cancel === undefined &&
+                req.headers["content-type"] !== "application/json")
             ) {
               res.writeHead(403).end();
               return;
             }
-            if (host.setup === "newHost") {
-              let input;
-              try {
-                input = await setupInput(req);
-              } catch {
-                return reply({ setup: "newHost", error: "invalidSetup" });
-              }
-              const pending = new AbortController();
-              const cancel = () => pending.abort();
+            if (cancel !== undefined) {
+              if (cancel && cancel === pendingChange?.id)
+                pendingChange.controller.abort();
+              return reply({});
+            }
+            if (pendingChange) error = "setupBusy";
+            else if (
+              !host.configure ||
+              (update && !host.cfg) ||
+              (setup && host.setup !== "newHost")
+            )
+              error = "staleSettings";
+            else {
+              const controller = new AbortController();
+              const abort = () => controller.abort();
               if (res.destroyed) return;
-              res.once("close", cancel);
+              res.once("close", abort);
+              pendingChange = {
+                id: req.headers["x-connect-operation"],
+                controller,
+              };
               try {
-                const error = await host.create(input, pending.signal);
-                if (error && !res.destroyed)
-                  return reply({ setup: host.setup, error });
+                const input = await setupInput(req, update);
+                error = await host.configure(input, controller.signal);
+              } catch {
+                error = "invalidSetup";
               } finally {
-                res.off("close", cancel);
+                pendingChange = undefined;
+                res.off("close", abort);
               }
               if (res.destroyed) return;
             }
           }
           if (host.setup)
             return reply({
+              error,
               setup:
                 !desktop && host.setup === "newHost" ? "setupCLI" : host.setup,
             });
-          const { cfg, db, online } = host;
+          const { db } = host;
           if (device)
             updateDevices(db, (state) => {
               delete state.allowed[device];
@@ -163,15 +195,18 @@ export function installAdmin(ctx, host) {
           if (revoke) revokeInvite(db, revoke);
           let invite;
           if (issue) {
-            const info = createInvite(cfg, db);
+            const info = createInvite(host.cfg, db);
             invite = {
               ...info,
               png: await QR.toDataURL(info.link, { width: 340 }),
             };
           }
+          const { cfg, online } = host;
           const data = readDevices(db);
           const pending = pendingInvite(data);
           return reply({
+            error,
+            connection: desktop ? host.settings?.() : undefined,
             devices: data.allowed,
             online: online(),
             pending,

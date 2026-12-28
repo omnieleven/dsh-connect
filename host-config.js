@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { keypair, hex } from "./channel.js";
-import { endpoint, validate } from "./ui/config.js";
+import { connectionPlan, endpoint, validate } from "./ui/config.js";
 import { readDevices } from "./devices.js";
 
 const validToken = (s) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
@@ -35,6 +36,66 @@ export function newHost({ name, url, relay, token }) {
     secretKey: hex(pair.secretKey),
     rtc: true,
   };
+}
+
+// Construct a replacement from the trusted host. Never merge an untrusted
+// request into the identity, authorization database, or transport options.
+export function desktopChange(current, input) {
+  const name = hostName(input.name);
+  const { token = "" } = input;
+  if (typeof token !== "string" || (token && !validToken(token)))
+    throw Error("invalidToken");
+  const plan = connectionPlan(current, input);
+  const { url, relay, target, relayChanged, webChanged } = plan;
+  if (!token && (!current || relayChanged))
+    throw Error(current ? "newKeyRequired" : "invalidToken");
+  if (
+    (!current || webChanged || relayChanged || token) &&
+    (input.confirmWeb !== url || input.confirmRelay !== target)
+  )
+    throw Error("confirmTarget");
+  if (!current) return { cfg: newHost({ name, url, relay, token }), plan };
+  const cfg = { ...current, name, url };
+  if (relay) cfg.relay = relay;
+  else delete cfg.relay;
+  if (token) cfg.token = token;
+  return { cfg, plan };
+}
+
+// Leave devices.json and the relay deployment's server.json alone. Write a
+// private sibling first, so a full disk fails before any live handoff.
+export function stageHost(db, cfg) {
+  const file = join(dirname(db), "host.json");
+  const tmp = file + "." + randomBytes(12).toString("hex") + ".tmp";
+  const fd = fs.openSync(tmp, "wx", 0o600);
+  const discard = () => fs.rmSync(tmp, { force: true });
+  try {
+    try {
+      fs.writeFileSync(fd, JSON.stringify(cfg, null, 2));
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch (error) {
+    discard();
+    throw error;
+  }
+  return { commit: () => fs.renameSync(tmp, file), discard };
+}
+
+// Recheck after every asynchronous verification. Refuse to overwrite an
+// externally edited profile or replace a link used to share a host file.
+export function currentHost(profile, host) {
+  const current = bundleHost(profile);
+  if (
+    host.db !== current.db ||
+    !current.cfg ||
+    !isDeepStrictEqual(current.cfg, host.cfg)
+  )
+    return false;
+  const file = join(dirname(host.db), "host.json");
+  const stat = fs.lstatSync(file);
+  return stat.isFile() && stat.nlink === 1;
 }
 
 export function writeNewHost(dir, cfg) {

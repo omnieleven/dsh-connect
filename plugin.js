@@ -1,11 +1,17 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { delta, follow, pageFrame } from "./history.js";
 const digest = (data) => createHash("sha256").update(data).digest("hex");
 import { text } from "./scripts/cli.js";
-import { updateDevices, acceptDevice } from "./devices.js";
+import { updateDevices, acceptDevice, readDevices } from "./devices.js";
 // Cordis Host plugin. Only the Host can read the native DSH login URL and cookie.
-import { installAdmin } from "./admin.js";
-import { bundleHost, newHost, writeNewHost } from "./host-config.js";
+import { installAdmin, pendingInvite } from "./admin.js";
+import {
+  bundleHost,
+  currentHost,
+  desktopChange,
+  stageHost,
+  writeNewHost,
+} from "./host-config.js";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import fs from "node:fs";
 import path from "node:path";
@@ -108,7 +114,7 @@ export function apply(ctx) {
   const dir = process.env.CONNECT_DIR || base + "/.private";
   const db = path.join(dir, "devices.json");
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, "host.json")));
-  installAdmin(ctx, { cfg, db, online: startHost(ctx, cfg, db) });
+  installAdmin(ctx, { cfg, db, online: startHost(ctx, cfg, db).online });
 }
 
 // The scoped npm bundle can be enabled before the host exists. Keep its
@@ -116,84 +122,190 @@ export function apply(ctx) {
 export function applyBundle(ctx) {
   const profile = ctx.get("profileContext");
   const host = bundleHost(profile);
-  if (host.cfg) host.online = startHost(ctx, host.cfg, host.db);
-  if (host.setup === "newHost") {
-    const lifetime = new AbortController();
-    ctx.effect(() => () => lifetime.abort(), "dsh-connect: stop setup");
-    let busy = false;
-    host.create = async (input, request) => {
-      if (busy) return "setupBusy";
-      if (host.cfg) return;
-      let cfg;
+  const lifetime = new AbortController();
+  ctx.effect(() => () => lifetime.abort(), "dsh-connect: stop settings");
+  let runtime,
+    revision = crypto.randomUUID();
+  function start(cfg, registration) {
+    runtime = startHost(ctx, cfg, host.db, registration);
+    host.cfg = cfg;
+    host.online = runtime.online;
+    delete host.setup;
+  }
+  if (host.cfg) start(host.cfg);
+
+  const managed = () =>
+    !!process.env.HOST_RELAY || process.env.DIRECT_ONLY === "1";
+  if (profile?.name === "desktop" && (host.cfg || host.setup === "newHost")) {
+    // The renderer receives only public endpoints and an opaque concurrency
+    // guard. In particular, nothing here is derived from the stored key.
+    host.settings = () => ({
+      revision,
+      relay: host.cfg.relay || "",
+      managed: managed(),
+    });
+    host.configure = async (input, request) => {
+      if (managed()) return "managedRelay";
+      if (host.cfg && input.revision !== revision) return "staleSettings";
+      let change;
       try {
-        cfg = newHost(input);
+        change = desktopChange(host.cfg, input);
       } catch (error) {
-        if (["invalidName", "invalidToken"].includes(error.message))
-          return error.message;
-        return "invalidAddress";
+        return [
+          "invalidName",
+          "invalidToken",
+          "newKeyRequired",
+          "confirmTarget",
+        ].includes(error.message)
+          ? error.message
+          : "invalidAddress";
       }
       const signal = AbortSignal.any([request, lifetime.signal]);
-      busy = true;
-      let socket;
-      try {
-        if (signal.aborted) return "setupCancelled";
+      if (signal.aborted) return "setupCancelled";
+      const { cfg, plan } = change;
+      if (!host.cfg) {
+        // The initial connection *is* the new room. Adopt it once.
+        const registration = await register(cfg, signal);
+        const { socket, error } = registration;
+        if (error) return error;
         try {
-          // Register the new room once. Hand the live socket to the normal
-          // host only after successful admission and exclusive persistence.
-          socket = openRelay(cfg, cfg.relay || cfg.url);
-          const error = await waitForRelay(socket, signal);
-          if (error) return error;
           if (signal.aborted || socket.readyState !== WebSocket.OPEN)
             return "setupCancelled";
-        } catch {
-          return "relayUnavailable";
-        }
-        const current = bundleHost(profile);
-        if (current.setup !== "newHost" || current.dir !== host.dir)
-          return "setupChanged";
-        try {
+          const current = bundleHost(profile);
+          if (current.setup !== "newHost" || current.dir !== host.dir)
+            return "setupChanged";
           writeNewHost(host.dir, cfg);
+          start(cfg, registration);
+          return;
         } catch {
           return "setupWrite";
+        } finally {
+          if (!runtime) socket.terminate();
         }
-        host.online = startHost(ctx, cfg, host.db, socket);
-        host.cfg = cfg;
-        delete host.setup;
-        socket = undefined;
+      }
+
+      // A second registration of the real room would evict every client.
+      // Even a replacement key at the current address uses a disposable room.
+      const verify = !!input.token;
+      const check = () => {
+        if (signal.aborted) return "setupCancelled";
+        if (managed() || !currentHost(profile, host)) return "setupChanged";
+        if (plan.relayChanged && runtime.inUse()) return "relayInUse";
+        if (
+          (plan.webChanged || plan.relayChanged) &&
+          pendingInvite(readDevices(host.db))
+        )
+          return "pendingAddress";
+      };
+      let staged;
+      try {
+        let error = check();
+        if (error) return error;
+        if (verify) {
+          const probe = await register(
+            { ...cfg, room: randomBytes(16).toString("hex") },
+            signal,
+          );
+          if (probe.error) return probe.error;
+          probe.socket.terminate();
+          error = check();
+          if (error) return error;
+        }
+        staged = stageHost(host.db, cfg);
+        const commit = () => {
+          const error = check();
+          if (error) return error;
+          staged.commit();
+          staged = undefined;
+          host.cfg = cfg;
+          revision = crypto.randomUUID();
+        };
+        return await runtime.reconfigure(
+          cfg,
+          plan.relayChanged,
+          verify,
+          signal,
+          commit,
+        );
+      } catch {
+        return "setupWrite";
       } finally {
-        socket?.terminate();
-        busy = false;
+        staged?.discard();
       }
     };
   }
   installAdmin(ctx, host);
 }
 
-function waitForRelay(socket, signal) {
-  return new Promise((resolve) => {
-    const stop = () => resolve("setupCancelled");
-    const failed = () => resolve("relayUnavailable");
-    const opened = () => {
-      signal.removeEventListener("abort", stop);
-      socket.off("close", failed);
-      socket.off("error", failed);
-      socket.off("unexpected-response", rejected);
+// Require a live peer, not just a 101 immediately followed by a close. Relay
+// hosts already use WebSocket ping/pong for their normal heartbeat.
+async function register(cfg, signal) {
+  if (signal.aborted) return { error: "setupCancelled" };
+  let socket;
+  try {
+    socket = openRelay(cfg, cfg.relay || cfg.url);
+    // A reconnecting phone may send its first frame between the WebSocket
+    // upgrade and the heartbeat. Buffer at most 24 opening frames,
+    // then replay through the normal handler only after a successful commit.
+    const frames = [];
+    const hold = (frame) => {
+      if (frames.length >= 24 || frame.length > 36 + 192)
+        return socket.terminate();
+      frames.push(frame);
+    };
+    const error = await new Promise((resolve) => {
+      const stop = () => done("setupCancelled");
+      const failed = () => done("relayUnavailable");
+      const ready = () => done();
+      const denied = (_, res) => {
+        done(
+          [401, 403].includes(res.statusCode)
+            ? "registrationDenied"
+            : "relayUnavailable",
+        );
+        res.destroy();
+      };
+      const timeout = setTimeout(failed, 12000);
+      function done(reason) {
+        clearTimeout(timeout);
+        signal.removeEventListener("abort", stop);
+        socket
+          .off("close", failed)
+          .off("error", failed)
+          .off("pong", ready)
+          .off("unexpected-response", denied);
+        resolve(reason);
+      }
+      // terminate() on a pending upgrade fires an asynchronous error.
+      socket.on("error", () => {});
+      socket.once("unexpected-response", denied);
+      socket.once("error", failed).once("close", failed);
+      socket.on("message", hold);
+      socket.once("open", () => socket.ping());
+      socket.once("pong", ready);
+      signal.addEventListener("abort", stop, { once: true });
+    });
+    if (!error && !signal.aborted && socket.readyState === WebSocket.OPEN)
+      return { socket, frames, hold };
+    await retire(socket);
+    return {
+      error: signal.aborted ? "setupCancelled" : error || "relayUnavailable",
+    };
+  } catch {
+    socket?.terminate();
+    return { error: "relayUnavailable" };
+  }
+}
+
+async function retire(socket) {
+  if (!socket || socket.readyState === WebSocket.CLOSED) return;
+  await new Promise((resolve) => {
+    const timer = setTimeout(() => socket.terminate(), 1500);
+    socket.once("close", () => {
+      clearTimeout(timer);
       resolve();
-    };
-    const rejected = (_, response) => {
-      resolve(
-        [401, 403].includes(response.statusCode)
-          ? "registrationDenied"
-          : "relayUnavailable",
-      );
-      response.destroy();
-    };
-    socket.once("open", opened);
-    socket.once("error", failed);
-    socket.once("close", failed);
-    socket.once("unexpected-response", rejected);
-    signal.addEventListener("abort", stop, { once: true });
-    socket.once("close", () => signal.removeEventListener("abort", stop));
+    });
+    socket.close();
   });
 }
 
@@ -212,6 +324,7 @@ function openRelay(
       : undefined;
   return new WebSocket(u, {
     agent,
+    followRedirects: false,
     headers: { authorization: "Bearer " + cfg.token },
     perMessageDeflate: false,
     maxPayload: 51000,
@@ -487,6 +600,7 @@ function startHost(ctx, cfg, db, initial) {
       }
     }
     const session = {
+      usingRelay: () => !isDirect && (auth || authorizing),
       close,
       receive,
       changed: () => {
@@ -514,15 +628,16 @@ function startHost(ctx, cfg, db, initial) {
     "dsh-connect: notify about host plugin changes",
   );
   let delay = 1000;
-  function dial() {
-    const s = (relay = initial || openRelay(cfg));
-    initial = undefined;
+  function dial(registration) {
+    if (!running) return;
+    const s = (relay = registration?.socket || openRelay(cfg));
     alive = true;
     s.on("open", () => {
+      if (s !== relay) return;
       delay = 1000;
       console.log(text("DSH Connect · online", "DSH Connect · 已上线"));
     }).on("pong", () => {
-      alive = true;
+      if (s === relay) alive = true;
     });
     s.on("error", (e) =>
       console.warn(
@@ -530,7 +645,7 @@ function startHost(ctx, cfg, db, initial) {
         e.code || text("relay unavailable", "中继不可用"),
       ),
     );
-    s.on("message", (b) => {
+    function receive(b) {
       if (!running || relay !== s) return;
       const id = b.toString("utf8", 0, 36),
         frame = b.toString("utf8", 36);
@@ -547,8 +662,15 @@ function startHost(ctx, cfg, db, initial) {
           if (s.readyState === 1) s.send(id);
         });
       sess.receive(frame);
-    });
+    }
+    if (registration) s.off("message", registration.hold);
+    s.on("message", receive);
+    if (registration) {
+      for (const frame of registration.frames) receive(frame);
+      registration.frames.length = 0;
+    }
     s.on("close", () => {
+      if (s !== relay) return;
       for (const [id, p] of sessions) if (!id.startsWith("local")) p.close();
       if (running) {
         retry = setTimeout(dial, delay + Math.random() * 500);
@@ -576,7 +698,7 @@ function startHost(ctx, cfg, db, initial) {
         .on("close", peer.close);
     });
   }
-  if (process.env.DIRECT_ONLY !== "1") dial();
+  if (process.env.DIRECT_ONLY !== "1") dial(initial);
   const timer = setInterval(() => {
     let state;
     try {
@@ -607,5 +729,53 @@ function startHost(ctx, cfg, db, initial) {
     },
     "dsh-connect",
   );
-  return () => relay?.readyState === WebSocket.OPEN;
+  const online = () => relay?.readyState === WebSocket.OPEN;
+  const inUse = () =>
+    [...sessions.values()].some((session) => session.usingRelay());
+  async function detach() {
+    clearTimeout(retry);
+    const previous = relay;
+    relay = undefined;
+    if (!previous || previous.readyState === WebSocket.CLOSED) return;
+    // No new frames can enter after detaching. Only unauthenticated relay
+    // peers can remain here. Direct connections have their own transport.
+    for (const [id, session] of sessions)
+      if (!id.startsWith("local")) session.close();
+    await retire(previous);
+  }
+  async function reconfigure(next, migrate, verified, signal, commit) {
+    if (!migrate && (!verified || online())) {
+      const error = commit();
+      if (!error) cfg = next;
+      return error;
+    }
+    // Keep an authenticated phone session intact, even when two different
+    // origins could be aliases for one physical relay. Never overlap rooms.
+    if (inUse()) return "relayInUse";
+    let candidate;
+    try {
+      await detach();
+      if (!running || signal.aborted) return "setupCancelled";
+      const result = await register(next, signal);
+      if (result.error) return result.error;
+      candidate = result.socket;
+      if (!running || signal.aborted || candidate.readyState !== WebSocket.OPEN)
+        return "setupCancelled";
+      const error = commit();
+      if (error) return error;
+      cfg = next;
+      delay = 1000;
+      dial(result);
+      candidate = undefined;
+    } finally {
+      if (candidate) await retire(candidate);
+      // A late admission/rename failure uses the untouched old configuration
+      // and its normal bounded backoff. A disposed plugin must stay stopped.
+      if (running && !relay) {
+        delay = 1000;
+        dial();
+      }
+    }
+  }
+  return { online, inUse, reconfigure };
 }

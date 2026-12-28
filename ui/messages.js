@@ -201,10 +201,69 @@ const copy = {
     "填写自己的 Web 地址与注册密钥，连接后即可用手机扫码配对。",
   ],
   deployGuide: ["Deployment guide", "部署指南"],
+  connectionSettings: ["Connection settings", "连接设置"],
+  changeToken: ["Replace registration key (optional)", "更换注册密钥（可选）"],
+  keepKey: ["Leave blank to keep current key", "留空保留现有密钥"],
+  existingKey: [
+    "Use a key the relay already accepts. Saving here only updates this computer.",
+    "更换时请填写中继已接受的密钥。保存只会更新这台电脑的配置。",
+  ],
+  keyCleared: [
+    "The address changed. Enter the key again for this destination.",
+    "地址已修改。为防止发往错误的中继，请重新输入密钥。",
+  ],
+  newKeyRequired: [
+    "Enter the key for the new relay. The saved key stays with the original relay.",
+    "请填写新中继的注册密钥。原密钥不会自动发送到新地址。",
+  ],
+  relayTarget: ["Relay destination", "中继目标"],
+  followWeb: ["Relay follows Web", "中继跟随 Web 地址"],
+  saveChanges: ["Save changes", "保存修改"],
+  reviewConnection: ["Review addresses", "核对地址"],
+  confirmChanges: ["Confirm and save", "确认并保存"],
+  settingsSaved: ["Connection settings saved.", "连接设置已保存。"],
+  confirmTarget: [
+    "Check the Web and relay addresses before saving.",
+    "请先核对 Web 和中继地址，再确认保存。",
+  ],
+  webChange: [
+    "The new Web site cannot read the old site’s pairing or cache. Pair on the new site to use it.",
+    "新网站不能读取原网站的配对和缓存。使用新网站时，请在该站点重新配对。",
+  ],
+  relayChange: [
+    "Phones keep the old relay. Close remote pages before switching. Afterwards, choose Create invite and scan it on the phone. Keep the previous addresses and key to switch back.",
+    "手机仍保存着原中继地址。请先关闭远程页面，切换后点「生成邀请」并用手机扫码。请保留原地址和密钥，以便切回。",
+  ],
+  updatePhone: ["Phone still using the old address?", "手机还在使用旧地址？"],
+  pairAfterMove: [
+    "Choose Create invite. Open the QR link in the phone browser you use for DSH, check the fingerprint and confirm. Pairing adds a device. Once the new connection works, revoke the old entry if you no longer need it.",
+    "点击「生成邀请」，用原来的手机浏览器扫码打开，核对主机指纹后确认配对。重新配对会新增一条设备授权。确认新连接可用后，可撤销不用的旧授权。",
+  ],
+  sameRelay: [
+    "The relay stays the same. This change keeps your current connection.",
+    "中继地址不变，当前连接会保留。",
+  ],
+  environmentRelay: ["Set by the environment", "由环境变量控制"],
+  managedRelay: [
+    "HOST_RELAY or DIRECT_ONLY controls this host. Clear the override and restart Desktop to edit the saved addresses here.",
+    "当前由 HOST_RELAY 或 DIRECT_ONLY 控制连接。清除覆盖设置并重启 Desktop 后，即可在此编辑已保存的地址。",
+  ],
+  pendingAddress: [
+    "Revoke the unused invitation or wait for it to expire before changing addresses. Paired devices will stay authorized.",
+    "请先撤销尚未使用的邀请，或等它过期后再改地址。已配对的设备会保留授权。",
+  ],
+  relayInUse: [
+    "A device is connected. Close the remote app or tab before switching relays. Your connection is unchanged.",
+    "当前有设备正在使用中继。请先关闭远程应用或标签页，再切换中继。原连接已保留。",
+  ],
+  staleSettings: [
+    "The settings changed in another window. Review the current values and try again.",
+    "其他窗口已修改配置，请核对当前设置后重试。",
+  ],
   setupName: ["Computer name", "本机名称"],
   setupUrl: ["Web app address", "Web 地址"],
   setupRelay: ["Relay address (optional)", "中继地址（可选）"],
-  sameSite: ["Leave blank to use the Web address", "与 Web 同站时留空"],
+  sameSite: ["Leave blank to use the Web address", "留空跟随 Web 地址"],
   setupToken: ["Relay registration key", "中继注册密钥"],
   tokenHint: ["64 lowercase hex characters", "64 位小写十六进制字符"],
   privateToken: [
@@ -243,8 +302,8 @@ const copy = {
     "无法保存私有文件，请检查目录和写入权限。",
   ],
   setupCancelled: [
-    "Setup stopped. Reopen the plugin and try again.",
-    "配置已中止，请重新打开插件后重试。",
+    "Cancelled. No changes were saved.",
+    "已取消，未保存任何修改。",
   ],
   invalidName: [
     "Use 1–100 printable characters for the name.",

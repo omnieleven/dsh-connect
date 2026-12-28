@@ -14,6 +14,7 @@ import {
 } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import { createModel, modes, previewModes, readingSizes } from "./model.js";
 import { messages } from "./messages.js";
+import { connectionPlan } from "./config.js";
 import "./connect.css";
 export const inject = ["slots", "locale"];
 const useConnect = (api) =>
@@ -706,53 +707,153 @@ function Activation({ onOpenDetails }) {
   return null;
 }
 
-function Setup({ data, load, busy, t }) {
+// All three Desktop entry points share this form. A secret exists only in
+// the uncontrolled password input and the request to the local owner route.
+function ConnectionSettings({ data, load, busy, t }) {
+  const { host, connection } = data;
+  const existing = !!host;
+  const managed = connection?.managed;
   const secret = useRef(null);
-  const [name, setName] = useState("DSH");
-  const [url, setUrl] = useState("");
-  const [relay, setRelay] = useState("");
-  if (data.setup !== "newHost" || !desktop())
-    return (
-      <div className="dsc-stack" data-connect-setup="manual">
-        <strong>{t("setupTitle")}</strong>
-        <p role="status">
-          {t(data.setup === "newHost" ? "setupCLI" : data.setup)}
-        </p>
-        <small>{t("existingHost")}</small>
-      </div>
-    );
-
-  function submit(event) {
+  const operation = useRef(null);
+  const target = useRef(null);
+  const [name, setName] = useState(host?.name || "DSH");
+  const [url, setUrl] = useState(host?.url || "");
+  const [relay, setRelay] = useState(connection?.relay || "");
+  const [newKey, setNewKey] = useState(false);
+  const [review, setReview] = useState(false);
+  const [error, setError] = useState(data.error);
+  const [notice, setNotice] = useState(data.notice);
+  const fields = { name: name.trim(), url: url.trim(), relay: relay.trim() };
+  let plan;
+  try {
+    plan = connectionPlan(host, fields);
+  } catch {}
+  const required = !existing || plan?.relayChanged;
+  const changed =
+    !existing ||
+    newKey ||
+    fields.name !== host.name ||
+    fields.url !== host.url ||
+    fields.relay !== connection.relay;
+  const confirm = required || plan?.webChanged || newKey;
+  const locked = busy || review || managed;
+  function clearKey() {
+    if (secret.current) secret.current.value = "";
+    setNewKey(false);
+  }
+  function edit() {
+    setError("");
+    setNotice("");
+  }
+  function address(set, value) {
+    edit();
+    if (secret.current?.value) {
+      clearKey();
+      setNotice("keyCleared");
+    }
+    set(value);
+  }
+  function cancelPending() {
+    if (!operation.current) return;
+    fetch("/__connect", {
+      method: "POST",
+      cache: "no-store",
+      redirect: "error",
+      keepalive: true,
+      headers: {
+        "x-connect-local": "1",
+        "x-connect-cancel": operation.current,
+      },
+    }).catch(() => {});
+  }
+  useEffect(() => cancelPending, []);
+  useEffect(() => {
+    if (review && target.current) {
+      target.current.focus({ preventScroll: true });
+      target.current.scrollIntoView({ block: "nearest" });
+    }
+  }, [review]);
+  function reset() {
+    if (busy) return cancelPending();
+    clearKey();
+    setReview(false);
+    setName(host?.name || "DSH");
+    setUrl(host?.url || "");
+    setRelay(connection?.relay || "");
+    edit();
+  }
+  async function save(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || operation.current || managed || !changed) return;
+    edit();
     const token = secret.current.value.trim();
-    secret.current.value = "";
-    load(
-      { "x-connect-setup": "1", "content-type": "application/json" },
-      false,
-      JSON.stringify({ name, url: url.trim(), relay: relay.trim(), token }),
-    );
+    if (
+      !plan ||
+      !fields.name ||
+      (required && !token) ||
+      (token && !/^[a-f0-9]{64}$/.test(token))
+    ) {
+      clearKey();
+      return setError(
+        !plan
+          ? "invalidAddress"
+          : !fields.name
+            ? "invalidName"
+            : existing && required && !token
+              ? "newKeyRequired"
+              : "invalidToken",
+      );
+    }
+    if (!review && (confirm || token)) {
+      setReview(true);
+      return;
+    }
+    operation.current = crypto.randomUUID();
+    clearKey();
+    setReview(false);
+    try {
+      const result = await load(
+        {
+          [existing ? "x-connect-update" : "x-connect-setup"]: "1",
+          "x-connect-operation": operation.current,
+          "content-type": "application/json",
+        },
+        false,
+        JSON.stringify({
+          ...fields,
+          token,
+          revision: connection?.revision,
+          ...(review && { confirmWeb: plan.url, confirmRelay: plan.target }),
+        }),
+      );
+      setError(result?.error);
+    } finally {
+      operation.current = null;
+    }
   }
   return (
     <form
       className="dsc-stack dsc-setup"
-      data-connect-setup="desktop"
-      onSubmit={submit}
+      data-connect-setup={existing ? undefined : "desktop"}
+      data-connect-connection={existing ? "desktop" : undefined}
+      onSubmit={(event) => (review ? event.preventDefault() : save(event))}
       autoComplete="off"
       aria-busy={busy}
     >
       <div>
-        <strong>{t("setupTitle")}</strong>
-        <p>
-          {t("setupIntro")}{" "}
-          <a
-            href={"https://github.com/" + npmPackage.slice(1) + "#readme"}
-            target="_blank"
-            rel="noreferrer"
-          >
-            {t("deployGuide")} ↗︎
-          </a>
-        </p>
+        <strong>{t(existing ? "connectionSettings" : "setupTitle")}</strong>
+        {!existing && (
+          <p>
+            {t("setupIntro")}{" "}
+            <a
+              href={"https://github.com/" + npmPackage.slice(1) + "#readme"}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t("deployGuide")} ↗︎
+            </a>
+          </p>
+        )}
       </div>
       <div className="dsc-fields">
         <label>
@@ -761,8 +862,11 @@ function Setup({ data, load, busy, t }) {
             required
             maxLength={100}
             value={name}
-            disabled={busy}
-            onChange={(e) => setName(e.target.value)}
+            disabled={locked}
+            onChange={(e) => {
+              edit();
+              setName(e.target.value);
+            }}
           />
         </label>
         <label>
@@ -772,10 +876,12 @@ function Setup({ data, load, busy, t }) {
             inputMode="url"
             required
             maxLength={1024}
+            spellCheck={false}
+            autoCapitalize="none"
             placeholder="https://app.example.org"
             value={url}
-            disabled={busy}
-            onChange={(e) => setUrl(e.target.value)}
+            disabled={locked}
+            onChange={(e) => address(setUrl, e.target.value)}
           />
         </label>
         <label>
@@ -784,37 +890,128 @@ function Setup({ data, load, busy, t }) {
             type="url"
             inputMode="url"
             maxLength={1024}
+            spellCheck={false}
+            autoCapitalize="none"
             placeholder={t("sameSite")}
             value={relay}
-            disabled={busy}
-            onChange={(e) => setRelay(e.target.value)}
+            disabled={locked}
+            onChange={(e) => address(setRelay, e.target.value)}
           />
         </label>
-        <label>
-          {t("setupToken")}
-          <input
-            ref={secret}
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            required
-            maxLength={128}
-            placeholder={t("tokenHint")}
-            disabled={busy}
-          />
-        </label>
+        {!managed && (
+          <label>
+            {t(required ? "setupToken" : "changeToken")}
+            <input
+              ref={secret}
+              type="password"
+              autoComplete="new-password"
+              spellCheck={false}
+              required={required}
+              maxLength={128}
+              placeholder={t(required ? "tokenHint" : "keepKey")}
+              onChange={(e) => {
+                edit();
+                setNewKey(!!e.target.value);
+              }}
+              disabled={locked}
+            />
+          </label>
+        )}
       </div>
-      <small>{t("privateToken")}</small>
-      {data.error && <p role="alert">{t(data.error)}</p>}
-      <div className="dsc-row">
-        <details>
-          <summary>{t("reuseHost")}</summary>
-          <small>{t("existingHost")}</small>
-        </details>
-        <Button variant="primary" type="submit" disabled={busy}>
-          {t(busy ? "verifying" : "saveConnect")}
-        </Button>
-      </div>
+      {managed ? (
+        <small>{t("managedRelay")}</small>
+      ) : (
+        <>
+          {review && plan ? (
+            <div
+              className="dsc-confirm"
+              ref={target}
+              tabIndex={-1}
+              data-connect-review=""
+              role="group"
+              aria-label={t("reviewConnection")}
+            >
+              <strong>{t("reviewConnection")}</strong>
+              <dl className="dsc-facts">
+                <dt>{t("setupUrl")}</dt>
+                <dd>
+                  <bdi>{plan.url}</bdi>
+                </dd>
+                <dt>{t("relayTarget")}</dt>
+                <dd>
+                  <bdi>{plan.target}</bdi>
+                </dd>
+              </dl>
+              {plan.webChanged && <p>{t("webChange")}</p>}
+              {plan.relayChanged && <p>{t("relayChange")}</p>}
+              {existing && !plan.relayChanged && <p>{t("sameRelay")}</p>}
+              {newKey && <p>{t("privateToken")}</p>}
+            </div>
+          ) : (
+            <div>
+              {plan && (
+                <small data-connect-target="">
+                  {t(plan.relay ? "relayTarget" : "followWeb")} ·{" "}
+                  <bdi>{plan.target}</bdi>
+                </small>
+              )}
+              <small>
+                {t(
+                  !existing
+                    ? "privateToken"
+                    : required
+                      ? "newKeyRequired"
+                      : "existingKey",
+                )}
+              </small>
+            </div>
+          )}
+          {error && <p role="alert">{t(error)}</p>}
+          <div className="dsc-row">
+            {notice && <small role="status">{t(notice)}</small>}
+            {!existing && !review && !busy && (
+              <details>
+                <summary>{t("reuseHost")}</summary>
+                <small>{t("existingHost")}</small>
+              </details>
+            )}
+            {((existing && changed) ||
+              review ||
+              operation.current ||
+              error) && (
+              <Button type="button" variant="outline" onClick={reset}>
+                {t("cancel")}
+              </Button>
+            )}
+            {review ? (
+              <Button
+                key="confirm"
+                type="button"
+                variant="primary"
+                disabled={busy}
+                onClick={save}
+              >
+                {t(existing ? "confirmChanges" : "saveConnect")}
+              </Button>
+            ) : (
+              <Button
+                key="edit"
+                type="submit"
+                variant={existing && !changed ? "outline" : "primary"}
+                disabled={!changed || busy}
+              >
+                {t(
+                  operation.current
+                    ? "verifying"
+                    : confirm
+                      ? "reviewConnection"
+                      : "saveChanges",
+                )}
+              </Button>
+            )}
+          </div>
+        </>
+      )}
     </form>
   );
 }
@@ -822,7 +1019,26 @@ function Owner({ data, load, busy, t }) {
   const [copied, setCopied] = useState(false);
   const [revoke, setRevoke] = useState("");
   if (!data) return busy ? <p role="status">{t("loadingHost")}</p> : null;
-  if (data.setup) return <Setup data={data} load={load} busy={busy} t={t} />;
+  if (data.setup && (data.setup !== "newHost" || !desktop()))
+    return (
+      <div className="dsc-stack" data-connect-setup="manual">
+        <strong>{t("setupTitle")}</strong>
+        <p role="status">
+          {t(data.setup === "newHost" ? "setupCLI" : data.setup)}
+        </p>
+        <small>{t("existingHost")}</small>
+      </div>
+    );
+  const settings = (data.setup || (desktop() && data.connection)) && (
+    <ConnectionSettings
+      key={data.connection?.revision || "new"}
+      data={data}
+      load={load}
+      busy={busy}
+      t={t}
+    />
+  );
+  if (data.setup) return settings;
   const { invite, pending, host, online, devices } = data;
   return (
     <div className="dsc-stack">
@@ -836,7 +1052,11 @@ function Owner({ data, load, busy, t }) {
           <code>{fp(host.publicKey)}</code>
         </dd>
         <dt>{t(online ? "online" : "offline")}</dt>
-        <dd>{server(host.relay)}</dd>
+        <dd>
+          {data.connection?.managed
+            ? t("environmentRelay")
+            : server(host.relay)}
+        </dd>
       </dl>
       <div className="dsc-row">
         <Button
@@ -853,6 +1073,12 @@ function Owner({ data, load, busy, t }) {
           {t("openWeb")} ↗
         </a>
       </div>
+      {settings && !pending && Object.keys(devices).length > 0 && (
+        <details className="dsc-phone-help" open={data.moved || undefined}>
+          <summary>{t("updatePhone")}</summary>
+          <small>{t("pairAfterMove")}</small>
+        </details>
+      )}
       {pending && (
         <div className="dsc-qr">
           {invite && (
@@ -901,9 +1127,15 @@ function Owner({ data, load, busy, t }) {
           </Button>
         </div>
       )}
+      {settings}
       <div className="dsc-row">
         <strong>{t("authorized")}</strong>
-        <Button size="sm" aria-label={t("refresh")} onClick={() => load()}>
+        <Button
+          size="sm"
+          disabled={busy}
+          aria-label={t("refresh")}
+          onClick={() => load()}
+        >
           <IconRefreshOutlineRegular size={16} />
         </Button>
       </div>
@@ -961,24 +1193,61 @@ function Settings({ api, embedded = false, t }) {
     if (!silent) setBusy(true);
     setError("");
     try {
-      const r = await fetch("/__connect", {
-        method: "POST",
-        headers: { "x-connect-local": "1", ...headers },
-        body,
-        cache: "no-store",
-        redirect: "error",
-      });
-      if (!r.ok)
-        throw Error(
-          [401, 403].includes(r.status) ? "ownerLogin" : "hostUnavailable",
-        );
-      const result = await r.json();
+      // Plugin Manager can mount the client before the native route has
+      // registered during an upgrade. Retry only the initial status read.
+      // Never replay setup, key changes, invites, or a denied owner login.
+      const delays =
+        desktop() && !data && !Object.keys(headers).length
+          ? [150, 350, 750, 1500, 2500]
+          : [];
+      let result;
+      for (;;) {
+        try {
+          const r = await fetch("/__connect", {
+            method: "POST",
+            headers: { "x-connect-local": "1", ...headers },
+            body,
+            cache: "no-store",
+            redirect: "error",
+          });
+          if (!r.ok)
+            throw Error(
+              [401, 403].includes(r.status) ? "ownerLogin" : "hostUnavailable",
+            );
+          result = await r.json();
+          if (
+            desktop() &&
+            npmPackage.startsWith("@") &&
+            result.host &&
+            !result.connection &&
+            !Object.keys(headers).length
+          )
+            throw Error("hostUnavailable");
+          break;
+        } catch (error) {
+          if (!delays.length || error.message === "ownerLogin") throw error;
+          await new Promise((resolve) => setTimeout(resolve, delays.shift()));
+          if (seq.current !== id) return;
+        }
+      }
       if (!result.error && Object.keys(headers).length)
         for (const [panel, refresh] of localPanels)
           if (panel !== seq) refresh();
       if (seq.current === id) {
+        const move =
+          !result.error &&
+          headers["x-connect-update"] &&
+          data?.host &&
+          result.host &&
+          connectionPlan(data.host, result.host);
         setData((before) => ({
           ...result,
+          moved: move && (move.relayChanged || move.webChanged),
+          notice:
+            !result.error &&
+            (headers["x-connect-update"] || headers["x-connect-setup"])
+              ? "settingsSaved"
+              : "",
           invite:
             result.invite ??
             (result.pending && before?.invite?.id === result.pending.id
@@ -986,6 +1255,7 @@ function Settings({ api, embedded = false, t }) {
               : undefined),
         }));
       }
+      return result;
     } catch (error) {
       if (seq.current === id) {
         setData(null);

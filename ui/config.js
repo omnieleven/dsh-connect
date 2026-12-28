@@ -18,6 +18,31 @@ export function endpoint(value, kind = "relay") {
     throw Error("expected a secure endpoint");
   return kind === "direct" ? u.href : u.origin;
 }
+
+// Compare the actual WebSocket origins. Keep an explicit pin distinct from
+// "follow Web" in storage, even when both currently reach the same service.
+export function relayOrigin(value) {
+  const u = new URL(endpoint(value));
+  u.protocol = ["https:", "wss:"].includes(u.protocol) ? "wss:" : "ws:";
+  return u.origin;
+}
+
+export function connectionPlan(current, input) {
+  const url = endpoint(input.url, "web");
+  const relay =
+    input.relay === "" || input.relay === undefined
+      ? ""
+      : endpoint(input.relay);
+  const target = relayOrigin(relay || url);
+  return {
+    url,
+    relay,
+    target,
+    webChanged: !!current && url !== endpoint(current.url, "web"),
+    relayChanged:
+      !!current && target !== relayOrigin(current.relay || current.url),
+  };
+}
 export function validate(o, kind = "invite") {
   if (
     !validKey(o.host) ||
