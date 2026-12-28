@@ -7,6 +7,7 @@ import {
   issue,
   paired,
   deviceFor,
+  hostConfig,
   dismissIntro,
   command,
   openHosts,
@@ -25,7 +26,9 @@ import {
 const other = process.env.SECOND_CONNECT_DIR;
 const installed = process.env.TEST_WEB_MODE !== "browser";
 const devices = new Map();
-let page, site;
+let page,
+  site,
+  step = "first-host";
 const address = () => site?.origin ?? origin;
 const chat = () => page.locator("[data-conversation-scroll]");
 const editor = () =>
@@ -35,9 +38,29 @@ const actions = () =>
     .locator("[data-sidebar-drawer]")
     .getByRole("button", { name: /^(新建会话|New session)$/ });
 const row = (id) => page.locator('[data-row-key="session:' + id + '"]');
-async function connected(folder) {
+async function accept(folder) {
+  // Confirm the reviewed host and observe the actual start of this switch.
+  // Never return either identity to the log, even on a failed assertion.
+  const host = hostConfig(folder).publicKey;
+  await page.locator("#dsc-confirm").waitFor();
+  assert(
+    await page.evaluate(
+      (id) => window.__DSH_CONNECT__.getSnapshot().review?.host === id,
+      host,
+    ),
+    "Unexpected host in pairing review",
+  );
+  step = folder === dir ? "accept-first" : "accept-second";
+  await page.locator("#dsc-confirm").tap();
+  await page.waitForFunction(
+    (id) => window.__DSH_CONNECT__.getSnapshot().current?.host === id,
+    host,
+    { timeout: 10000 },
+  );
+  step = folder === dir ? "link-first" : "link-second";
   await paired(page, folder);
   devices.set(folder, await deviceFor(page, folder));
+  step = folder === dir ? "intro-first" : "intro-second";
   await dismissIntro(page);
 }
 async function checkPairings() {
@@ -273,6 +296,7 @@ async function installedVersion() {
   );
 }
 async function transition(phase) {
+  step = phase;
   // A cached launch checks for new bytes at the old worker URL. Once the
   // updated document opens, it registers the same bytes at its versioned
   // URL. Either worker can wait for the last WebKit tab to close. Allow
@@ -331,8 +355,7 @@ try {
     __DSH_CONNECT__.mode("relay");
     __DSH_CONNECT__.previewMode("resume");
   });
-  await page.locator("#dsc-confirm").tap();
-  await connected(dir);
+  await accept(dir);
   await sample(page, 3, "Original chat", "ORIGINAL");
   const original = await selected();
   if (site) {
@@ -343,6 +366,7 @@ try {
     await transition("Upgrade");
     await select(original, "ORIGINAL");
   }
+  step = "first-host";
   const first = await create("sidebar", "alpha");
   if (site) {
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -357,17 +381,21 @@ try {
   const next = await create("sidebar", "bravo");
   await select(first, "Fixture reply connect-test-alpha");
   await select(next, "Fixture reply connect-test-bravo");
+  step = "add-second";
   const epoch = await page.evaluate(() => performance.timeOrigin);
   await openHosts(page);
   await page.getByRole("button", { name: "添加主机", exact: true }).tap();
   await page.locator('textarea[aria-label="邀请链接"]').fill(issue(other));
   await page.getByRole("button", { name: "下一步" }).tap();
-  await page.locator("#dsc-confirm").tap();
-  await connected(other);
+  step = "review-second";
+  await accept(other);
+  step = "import-second";
   await sample(page, 3, "Second host", "SECOND");
+  step = "second-host";
   const second = await create("sidebar", "charlie", "Office");
   await create("workspace", "delta", "Office");
   await select(second, "Fixture reply connect-test-charlie");
+  step = "switch-back";
   await openHosts(page);
   await page.locator(".dsc-choose:enabled").first().tap();
   await page.getByRole("button", { name: "确认切换" }).tap();
@@ -402,32 +430,41 @@ try {
         const model = window.__DSH_CONNECT__?.getSnapshot();
         const known = (values, current) =>
           values.split(" ").find((v) => v === current);
+        // Earlier hosts can have reached "live" on this same document.
+        const marks = performance
+          .getEntriesByType("mark")
+          .map((row) => row.name);
+        const recent = marks.slice(
+          Math.max(0, marks.lastIndexOf("dsh-connect:dial")),
+        );
         const reached =
           "boot dial socket handshake authorized manifest modules core-ready plugins live"
             .split(" ")
-            .filter(
-              (stage) =>
-                performance.getEntriesByName("dsh-connect:" + stage, "mark")
-                  .length,
-            );
+            .filter((stage) => recent.includes("dsh-connect:" + stage));
         const phase = known(
           "idle dialing loading connected recovering",
           model?.phase,
         );
         const status = known(
-          "loadFailed permissions unreachable identity refused secureFailed version unsupported unpaired",
+          "loadFailed permissions unreachable identity refused secureFailed version unsupported unpaired " +
+            "timedOut loadTimeout noDirect saveKey upgradeHost directLost address timeout interrupted " +
+            "invalidInvite missingHost unreadable networkLost storageRequired cacheExpired",
           model?.message,
         );
         return [
           phase || "unknown",
-          status || "none",
+          status || (model?.message ? "other" : "none"),
           model?.review ? "review" : "closed",
           navigator.serviceWorker?.controller ? "controlled" : "uncontrolled",
+          model?.hosts?.length === 2 ? "two-hosts" : "single-host",
           ...reached,
         ].join(" ");
       })
       .catch(() => "unavailable");
-    console.log("Web ZIP diagnostic", state);
+    const kind = ["TimeoutError", "TypeError", "AssertionError"].find(
+      (name) => name === error.name,
+    );
+    console.log("Web ZIP diagnostic", step, kind || "failure", state);
   }
   throw error;
 } finally {
