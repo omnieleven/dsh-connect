@@ -2022,3 +2022,33 @@ test("the resident sidebar captures a live navigation bridge before the first ho
     ["second", "second-workspace"],
   ]);
 });
+
+import { zipSync } from "fflate";
+import { readSite, serveArchives } from "./scripts/web-archive.js";
+
+test("the release fixture rejects changed, incomplete and unexpected ZIP entries", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "connect-web-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const code = Buffer.from("test bundle");
+  const html = Buffer.from("/client.js?v=" + testDigest(code).slice(0, 20));
+  const files = { "client.js": code, "index.html": html };
+  for (const [name, body] of Object.entries(files))
+    writeFileSync(join(root, name), body);
+  const read = (entries, mode = 0o100644) =>
+    readSite(zipSync(entries, { os: 3, attrs: mode << 16 }), true, root);
+  assert.equal(read(files).client, testDigest(code).slice(0, 20));
+  assert.throws(() => read({ "index.html": html }), /Incomplete/);
+  assert.throws(
+    () => read({ ...files, "client.js": Buffer.from("other") }),
+    /differs/,
+  );
+  assert.throws(() => read({ ...files, "secret.txt": code }), /Unexpected/);
+  assert.throws(() => read(files, 0o120777), /regular/);
+  const stale = Buffer.from("no version");
+  writeFileSync(join(root, "index.html"), stale);
+  assert.throws(() => read({ ...files, "index.html": stale }), /Stale HTML/);
+});
+
+test("a different release cannot stand in for the published upgrade baseline", async () => {
+  await assert.rejects(serveArchives("package.json", "."), /published 0.7.0/);
+});

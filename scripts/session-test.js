@@ -1,6 +1,7 @@
 // Run with scripts/e2e.js. Both temporary hosts use a local model that can
 // only answer with a test marker. Never open the owner's DSH profile.
 import assert from "node:assert/strict";
+import { serveArchives } from "./web-archive.js";
 import {
   dir,
   issue,
@@ -23,7 +24,8 @@ import {
 const other = process.env.SECOND_CONNECT_DIR;
 const installed = process.env.TEST_WEB_MODE !== "browser";
 const devices = new Map();
-let page;
+let page, site;
+const address = () => site?.origin ?? origin;
 const chat = () => page.locator("[data-conversation-scroll]");
 const editor = () =>
   page.locator('[data-composer-input][contenteditable="true"]:visible').first();
@@ -36,6 +38,15 @@ async function connected(folder) {
   await paired(page, folder);
   devices.set(folder, await deviceFor(page, folder));
   await dismissIntro(page);
+}
+async function checkPairings() {
+  await paired(page);
+  assert.equal(new URL(page.url()).origin, address());
+  for (const [folder, id] of devices)
+    assert(
+      id && id === (await deviceFor(page, folder)),
+      "Device pairing changed",
+    );
 }
 async function drawer() {
   await page.locator("[data-sidebar-opener]").first().tap();
@@ -57,13 +68,15 @@ async function read(id, text) {
   assert.equal(await selected(), id);
 }
 async function select(id, text) {
-  await drawer();
-  await row(id).tap();
+  if ((await selected()) !== id) {
+    await drawer();
+    await row(id).tap();
+  }
   await read(id, text);
 }
 // An existing nonempty chat must be replaced. DSH can reuse a previous
 // blank session, so checking only the number of sessions would be wrong.
-async function create(entry, marker) {
+async function create(entry, marker, host = "Mobile") {
   const prior = await selected();
   assert(prior);
   await chat().locator("[data-message-bubble]").first().waitFor();
@@ -78,6 +91,27 @@ async function create(entry, marker) {
       : entry === "brand"
         ? actions().first()
         : actions().last();
+  // Observe the real RPC and its response. A returned blank may have existed
+  // already. It must be the session the user sees when sending the first turn.
+  await page.evaluate(() => {
+    const rpc = window.__DSH_TRANSPORT__.rpc;
+    const original = rpc.call;
+    const observation = (window.createObservation = {
+      count: 0,
+      ids: [],
+      restore() {
+        rpc.call = original;
+      },
+    });
+    rpc.call = async function (channel, method, ...args) {
+      if (channel !== "/api" || method !== "session/create")
+        return original.call(this, channel, method, ...args);
+      observation.count++;
+      const result = await original.call(this, channel, method, ...args);
+      if (result.ok) observation.ids.push(result.value.sessionId);
+      return result;
+    };
+  });
   await button.tap();
   await page
     .locator("[data-sidebar-drawer][data-sidebar-collapsed]")
@@ -100,10 +134,26 @@ async function create(entry, marker) {
   await editor().tap();
   await page.keyboard.insertText(prompt);
   await page.getByRole("button", { name: /^(发送消息|Send message)$/ }).tap();
-  await read(id, "Fixture reply " + prompt);
+  await read(id, "Fixture reply " + prompt + " from " + host);
+  assert(
+    await page.evaluate((id) => {
+      const record = window.createObservation;
+      record.restore();
+      return (
+        record.count === 1 && record.ids.length === 1 && record.ids[0] === id
+      );
+    }, id),
+    "Expected a single successful session/create for the active chat",
+  );
   await chat().getByText(prompt, { exact: true }).first().waitFor();
   assert.deepEqual(errors, []);
-  console.log(entry, "opened a distinct blank session and received", marker);
+  console.log(
+    entry,
+    "opened a distinct blank session and received",
+    marker,
+    "from",
+    host,
+  );
   return id;
 }
 async function restore(id, marker) {
@@ -123,7 +173,7 @@ async function restore(id, marker) {
   await page.close();
   await context.setOffline(true);
   page = await tab(installed);
-  await page.goto(origin, { waitUntil: "domcontentloaded" });
+  await page.goto(address(), { waitUntil: "domcontentloaded" });
   await page.locator("[data-connect-local]").waitFor({ timeout: 26000 });
   await read(id, marker);
   assert.equal(await editor().count(), 0);
@@ -138,9 +188,54 @@ async function restore(id, marker) {
     "offline reading, no creation permission, reconnected to original conversation",
   );
 }
+// Let the real Service Worker update its four cached startup files. Never
+// clear storage, unregister a worker, pair again or force an update.
+async function installedSite() {
+  await waitForResult(
+    page,
+    async (key) => {
+      if (!(await caches.has(key))) return false;
+      const cache = await caches.open(key);
+      return (await cache.keys()).length === 4;
+    },
+    site.current.cache,
+    { timeout: 40000, message: "Matching shell cache was not installed" },
+  );
+}
+async function client() {
+  return page.evaluate(() =>
+    new URL(
+      document.querySelector('script[src*="/client.js?v="]').src,
+    ).searchParams.get("v"),
+  );
+}
+async function transition(phase) {
+  const reopen = async () => {
+    await page.close();
+    page = await tab(installed);
+    await page.goto(site.origin, { waitUntil: "domcontentloaded" });
+  };
+  await reopen();
+  await installedSite();
+  // The current document can still run the previous script until reopened.
+  if ((await client()) !== site.current.client) await reopen();
+  assert.equal(await client(), site.current.client);
+  await checkPairings();
+  console.log(phase, "loaded the expected Web ZIP with unchanged pairings");
+}
 try {
+  if (process.env.WEB_BASELINE) {
+    site = await serveArchives(
+      process.env.WEB_BASELINE,
+      process.env.WEB_RELEASE,
+    );
+    assert.notEqual(site.origin, origin);
+  }
   page = await tab(installed);
-  await page.goto(issue(), { waitUntil: "domcontentloaded" });
+  const invitation = new URL(issue());
+  await page.goto(address() + "/" + invitation.hash, {
+    waitUntil: "domcontentloaded",
+  });
   await page.locator("#dsc-confirm").waitFor();
   await page.evaluate(() => {
     __DSH_CONNECT__.mode("relay");
@@ -150,10 +245,25 @@ try {
   await connected(dir);
   await sample(page, 3, "Original chat", "ORIGINAL");
   const original = await selected();
+  if (site) {
+    assert.equal(await client(), site.current.client);
+    await installedSite();
+    await read(original, "ORIGINAL");
+    site.upgrade();
+    await transition("Upgrade");
+    await select(original, "ORIGINAL");
+  }
   const first = await create("sidebar", "alpha");
+  if (site) {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await checkPairings();
+    assert.equal(await client(), site.current.client);
+    await select(first, "Fixture reply connect-test-alpha from Mobile");
+    console.log("First reply persisted after refresh");
+  }
   await select(original, "ORIGINAL");
   await select(first, "Fixture reply connect-test-alpha");
-  await restore(first, "Fixture reply connect-test-alpha");
+  if (!site) await restore(first, "Fixture reply connect-test-alpha");
   const next = await create("sidebar", "bravo");
   await select(first, "Fixture reply connect-test-alpha");
   await select(next, "Fixture reply connect-test-bravo");
@@ -165,21 +275,30 @@ try {
   await page.locator("#dsc-confirm").tap();
   await connected(other);
   await sample(page, 3, "Second host", "SECOND");
-  const second = await create("sidebar", "charlie");
-  await create("workspace", "delta");
+  const second = await create("sidebar", "charlie", "Office");
+  await create("workspace", "delta", "Office");
   await select(second, "Fixture reply connect-test-charlie");
   await openHosts(page);
   await page.locator(".dsc-choose:enabled").first().tap();
   await page.getByRole("button", { name: "确认切换" }).tap();
-  await paired(page);
+  await checkPairings();
   assert.equal(await page.evaluate(() => performance.timeOrigin), epoch);
   await select(next, "Fixture reply connect-test-bravo");
   assert.equal(await row(second).count(), 0);
   const final = await create("brand", "echo");
   await page.reload({ waitUntil: "domcontentloaded" });
-  await paired(page);
-  await select(final, "Fixture reply connect-test-echo");
+  await checkPairings();
+  await select(final, "Fixture reply connect-test-echo from Mobile");
   await select(original, "ORIGINAL");
+  if (site) {
+    assert.equal(await client(), site.current.client);
+    site.rollback();
+    await transition("Rollback");
+    await select(first, "Fixture reply connect-test-alpha from Mobile");
+    await select(final, "Fixture reply connect-test-echo from Mobile");
+    await select(original, "ORIGINAL");
+    console.log("Original and new conversations readable after rollback");
+  }
   assert.deepEqual(errors, []);
   console.log(
     "A → B → A on one page, correct hosts, persisted history, no page errors",
@@ -188,6 +307,7 @@ try {
   try {
     for (const [folder, id] of devices) if (id) command(folder, "revoke", id);
   } finally {
+    site?.close();
     await browser.close();
   }
 }

@@ -13,6 +13,7 @@
     "prepack": "npm run build",
     "test:worker": "node test-worker.js --test",
     "test:browser": "node build.js && node scripts/e2e.js",
+    "test:web-archive": "node scripts/e2e.js --web-archive",
     "check:release": "node scripts/check-release.js"
   },
   "keywords": [
@@ -110,6 +111,7 @@
     "scripts/resume-test.js",
     "scripts/session-model.js",
     "scripts/session-test.js",
+    "scripts/web-archive.js",
     "server.js",
     "start.js",
     "switch-test.js",

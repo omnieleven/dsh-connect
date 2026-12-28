@@ -32,7 +32,14 @@ const suite = [
   "scripts/paging-test.js",
   "scripts/continuity-test.js",
 ];
-const selected = process.argv.slice(2);
+const args = process.argv.slice(2);
+const upgrade = args[0] === "--web-archive";
+if (upgrade)
+  assert(
+    args.length === 3 && args[1] && args[2],
+    "Pass the 0.7.0 Web ZIP and candidate release directory",
+  );
+const selected = upgrade ? [sessionTest] : args;
 for (const name of selected)
   assert(suite.includes(name), "Choose a script in the browser suite");
 const root = mkdtempSync(join(tmpdir(), "dsh-connect-"));
@@ -47,6 +54,7 @@ const env = Object.fromEntries(
     "TMP",
     "CHROMIUM",
     "TEST_ENGINE",
+    "LD_LIBRARY_PATH",
     "PLAYWRIGHT_BROWSERS_PATH",
     "DSH_BIN",
     "LANG",
@@ -101,6 +109,7 @@ async function fixture(label, direct, model) {
   manage("init", origin, label);
   if (model) {
     cfg.CONNECT_TEST_FIXTURE = "1";
+    cfg.CONNECT_TEST_HOST = label;
     const plugin = join(import.meta.dirname, "session-model.js");
     appendFileSync(
       join(dir, "plugin.yml"),
@@ -150,6 +159,7 @@ async function run(scripts, model) {
     TEST_WEB_MODE: process.env.TEST_WEB_MODE || "standalone",
     CONNECT_TEST_FIXTURE: "1",
     SECOND_CONNECT_DIR: b.CONNECT_DIR,
+    ...(upgrade ? { WEB_BASELINE: args[1], WEB_RELEASE: args[2] } : {}),
     ...(process.env.SECOND_DSH_BIN ? { MIXED_DSH: "1" } : {}),
   };
   for (const script of scripts) {

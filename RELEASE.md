@@ -8,6 +8,8 @@ Fixed the unresponsive **New session** button and brand shortcut in a populated 
 
 Update the Web client at the same origin. Existing hosts and pairings keep working. Installed apps check for updates in the background when opened online. Reopen after the download to use the new client. Keep website data intact.
 
+To roll back a static site, restore all files of the previous Web ZIP at the same origin. Reopen online to refresh the installed client. Keep the site data and existing host configuration. Rolling back to 0.7.0 also restores its New session bug.
+
 ## Supported hosts
 
 The Web client uses the official DSH 0.4.0-rc.1 runtime. It admits these host releases after authentication and checks the commit as well as the version.
