@@ -63,6 +63,27 @@ async function accept(folder) {
   step = folder === dir ? "intro-first" : "intro-second";
   await dismissIntro(page);
 }
+// A successful switch must also release the previous DSH connection.
+async function rememberConnection() {
+  await page.evaluate(() => {
+    const generation = dshTest.get("connection").generation;
+    if (!generation.getSnapshot()) throw Error("Expected a live workspace");
+    window.previousConnection = { generation, remote: dshTest.get("remote") };
+  });
+}
+async function releasedConnection() {
+  assert(
+    await page.evaluate(() => {
+      const old = window.previousConnection.generation;
+      const next = dshTest.get("connection").generation;
+      const released =
+        old !== next && old.getSnapshot() === undefined && !!next.getSnapshot();
+      if (released) delete window.previousConnection;
+      return released;
+    }),
+    "Previous DSH connection still active after switch",
+  );
+}
 async function checkPairings() {
   await paired(page);
   await savedDevices();
@@ -388,7 +409,9 @@ try {
   await page.locator('textarea[aria-label="邀请链接"]').fill(issue(other));
   await page.getByRole("button", { name: "下一步" }).tap();
   step = "review-second";
+  await rememberConnection();
   await accept(other);
+  await releasedConnection();
   step = "import-second";
   await sample(page, 3, "Second host", "SECOND");
   step = "second-host";
@@ -398,8 +421,10 @@ try {
   step = "switch-back";
   await openHosts(page);
   await page.locator(".dsc-choose:enabled").first().tap();
+  await rememberConnection();
   await page.getByRole("button", { name: "确认切换" }).tap();
   await checkPairings();
+  await releasedConnection();
   assert.equal(await page.evaluate(() => performance.timeOrigin), epoch);
   await select(next, "Fixture reply connect-test-bravo");
   assert.equal(await row(second).count(), 0);
@@ -455,6 +480,12 @@ try {
         // Only report public lifecycle states, never entry names or URLs.
         const ctx = window.dshTest;
         const modules = ctx?.modules;
+        const previous = window.previousConnection;
+        const streams = previous?.remote?.streams;
+        const kept = (name) =>
+          modules?.manifest.modules.some(
+            (row) => row.id === "@deepseek-ai/dsh-" + name,
+          );
         const entries = [...(ctx?.get("loader")?.entries() ?? [])];
         const busy = (name) =>
           entries.some(
@@ -476,7 +507,26 @@ try {
           window.__DSH_BOOT__?.entries.length
             ? "shell"
             : "expanded",
+          ...["api-remotes", "api-gateway", "client-connection"]
+            .filter(kept)
+            .map((name) => "kept-" + name),
+          ...(previous
+            ? [
+                previous.generation.getSnapshot()
+                  ? "previous-live"
+                  : "previous-off",
+                previous.remote?.events?.activeGeneration
+                  ? "events-open"
+                  : "events-off",
+                streams?.disposed ? "disposed" : "pending",
+                streams?.socketClosures?.size ? "sockets-open" : "sockets-off",
+                previous.remote?.namespaces?.size
+                  ? "namespaces-open"
+                  : "namespaces-off",
+              ]
+            : []),
           ...[
+            "api-remotes",
             "client-connection",
             "api-gateway",
             "cordis-client-runner",

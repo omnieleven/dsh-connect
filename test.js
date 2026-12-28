@@ -277,6 +277,7 @@ test("manual disconnect closes an active transport even if storage becomes read-
 
 import {
   consumersFirst,
+  teardownGraphs,
   scriptKey,
   sessionRequests,
   withSettings,
@@ -476,6 +477,45 @@ test("DSH modules dispose clients before removing the gateways they call", () =>
   ];
   assert.equal(new Set(consumersFirst(cycle)).size, 2);
 });
+test("teardown keeps the old DSH gateway alive until all its consumers are gone", () => {
+  const api = (name) => "@deepseek-ai/dsh-" + name;
+  const connection = api("client-connection");
+  const registry = api("typert-registry");
+  const gateway = api("api-gateway");
+  const remotes = api("api-remotes");
+  const shell = { entries: [{ id: "dsh-connect" }, { id: "layout" }] };
+  const boot = { entries: ["dsh-connect", "layout"] };
+  for (const additions of [
+    [connection, registry, remotes, "cached-chat", gateway, "live-plugin"],
+    ["live-plugin", "cached-chat", remotes, gateway, registry, connection],
+  ]) {
+    const graph = {
+      rev: "live",
+      release: { version: "test" },
+      entries: [...shell.entries, ...additions.map((id) => ({ id }))],
+      batches: [boot, ...additions.map((id) => ({ entries: [id] }))],
+    };
+    const original = structuredClone(graph);
+    const plan = teardownGraphs(graph, shell);
+    const retained = [connection, registry, gateway, remotes];
+    assert.equal(plan.length, 3);
+    for (const stage of plan) {
+      const expected = [...boot.entries, ...retained].sort();
+      assert.deepEqual(stage.entries.map((row) => row.id).sort(), expected);
+      assert.deepEqual(
+        stage.batches.flatMap((b) => b.entries).sort(),
+        expected,
+      );
+      assert.equal(stage.release, graph.release);
+      assert.equal(stage.rev, graph.rev);
+      assert(stage.entries.every((row) => graph.entries.includes(row)));
+      retained.pop();
+    }
+    assert.deepEqual(graph, original);
+  }
+  assert.deepEqual(teardownGraphs(shell, shell), []);
+});
+
 test("script reuse requires authenticated data and a verified content digest", async () => {
   const url = "plugins/??@deepseek-ai/dsh-example/client.js&rev=0123456789ab";
   const graph = { entries: [{ url }, { isolation: { script: true } }] };
