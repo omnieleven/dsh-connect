@@ -14,6 +14,7 @@ import {
 import {
   browser,
   context,
+  restartBrowser,
   errors,
   origin,
   sample,
@@ -265,8 +266,10 @@ async function transition(phase) {
   // URL. Either worker can wait for the last WebKit tab to close. Allow
   // one close per distinct transition, never retry a stuck registration.
   const handled = new Set();
+  let restart = true;
   for (;;) {
     await page.close();
+    if (restart) await restartBrowser();
     page = await tab(installed);
     await page.goto(site.origin, { waitUntil: "domcontentloaded" });
     await checkPairings();
@@ -283,10 +286,11 @@ async function transition(phase) {
       "Web ZIP update did not progress after closing the last tab",
     );
     handled.add(reason);
+    restart = Boolean(waiting);
     console.log(
       phase,
       waiting
-        ? "closing the last tab for a waiting worker"
+        ? "closing the browser for a waiting worker"
         : "reopening the cached document",
     );
   }

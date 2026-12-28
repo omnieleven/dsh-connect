@@ -159,7 +159,13 @@ async function run(scripts, model) {
     TEST_WEB_MODE: process.env.TEST_WEB_MODE || "standalone",
     CONNECT_TEST_FIXTURE: "1",
     SECOND_CONNECT_DIR: b.CONNECT_DIR,
-    ...(upgrade ? { WEB_BASELINE: args[1], WEB_RELEASE: args[2] } : {}),
+    ...(upgrade
+      ? {
+          WEB_BASELINE: args[1],
+          WEB_RELEASE: args[2],
+          WEB_PROFILE: join(root, "browser"),
+        }
+      : {}),
     ...(process.env.SECOND_DSH_BIN ? { MIXED_DSH: "1" } : {}),
   };
   for (const script of scripts) {
