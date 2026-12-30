@@ -7,10 +7,11 @@ and icons belong to their respective owners. Software licenses do not grant
 permission to represent this project as an official DeepSeek product.
 DSH Connect uses the DeepSeek Harness Web client and published browser modules,
 system fonts, a renderer with a disconnected state, and a Cordis kernel with
-expression evaluation disabled. Additional modules are served by paired hosts.
+expression evaluation disabled and a plugin registration alias. Additional
+modules are served by paired hosts.
 
 ----------------------------------------------------------------------------
-@deepseek-ai/dsh-web-frontend 0.4.0-rc.1 and DeepSeek Harness browser packages
+@deepseek-ai/dsh-web-frontend 0.4.0-rc.2 and DeepSeek Harness browser packages
   dsh-brand, dsh-client-{connection,locale,modules,shortcuts,ui-conversation,
   ui-layout,ui-primitives,ui-react,ui-renderer,ui-sidebar,ui-slots,ui-theme},
   dsh-message-quotes, dsh-scope, dsh-util-{crypto,values,workspace-path}
@@ -1131,3 +1132,22 @@ ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
 WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+----------------------------------------------------------------------------
+semver 7.8.6
+
+The ISC License
+
+Copyright (c) Isaac Z. Schlueter and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR
+IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.

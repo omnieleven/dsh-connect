@@ -44,7 +44,7 @@ const upgrade = args[0] === "--web-archive";
 if (upgrade)
   assert(
     args.length === 3 && args[1] && args[2],
-    "Pass the 0.7.0 Web ZIP and candidate release directory",
+    "Pass the 0.7.0 or 0.7.2 Web ZIP and candidate release directory",
   );
 const selected = upgrade ? [sessionTest] : args;
 for (const name of selected)
@@ -97,10 +97,13 @@ process.once("SIGINT", terminate);
 async function fixture(label, direct, model, app, directOnly = false) {
   const dir = join(root, app ? label + "-app" : label);
   const relay = await freePort();
+  const second = app
+    ? process.env.SECOND_DESKTOP_DSH_BIN
+    : process.env.SECOND_DSH_BIN;
   const cfg = {
     ...env,
-    ...(direct && process.env.SECOND_DSH_BIN
-      ? { DSH_BIN: process.env.SECOND_DSH_BIN }
+    ...((direct || (app && label === "Office")) && second
+      ? { DSH_BIN: second }
       : {}),
     HOME: join(dir, "home"),
     CONNECT_DIR: dir,
@@ -242,8 +245,8 @@ try {
     false,
   );
   if (tests.includes(sessionTest)) await run([sessionTest], true);
-  // Both in-app participants must run the verified 0.4 build. Do not inherit
-  // the optional older Web compatibility fixture on the other side.
+  // The older 0.3 Web fixture cannot run an in-app workspace. Test mixed
+  // Desktop builds separately with SECOND_DESKTOP_DSH_BIN.
   if (tests.includes(desktopTest)) await run([desktopTest], true, true);
 } finally {
   const done = Array.from(processes, (child) => once(child, "exit"));

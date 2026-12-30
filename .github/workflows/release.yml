@@ -117,11 +117,13 @@ jobs:
           - engine: webkit
             os: macos-15-intel
             mode: standalone
+            baseline: "0.7.2"
             first: '0.4.0-rc.1'
             second: '0.3.0-rc.5'
           - engine: chromium
             os: ubuntu-24.04
             mode: browser
+            baseline: "0.7.0"
             first: '0.3.0-rc.5'
             second: '0.4.0-rc.1'
     env:
@@ -144,6 +146,7 @@ jobs:
       - name: Verify the release manifest and fetch the pinned Web baseline
         env:
           MANIFEST: ${{ needs.build.outputs.manifest }}
+          BASELINE: ${{ matrix.baseline }}
           GH_REPO: ${{ vars.BASELINE_REPOSITORY || github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -154,7 +157,7 @@ jobs:
           [[ "$MANIFEST" =~ ^[0-9a-f]{64}$ ]]
           printf '%s  SHA256SUMS\n' "$MANIFEST" | shasum -a 256 -c -
           shasum -a 256 --strict -c SHA256SUMS
-          gh release download v0.7.0 --pattern dsh-connect-web-0.7.0.zip \
+          gh release download "v$BASELINE" --pattern "dsh-connect-web-$BASELINE.zip" \
             --output "$RUNNER_TEMP/baseline.zip"
       - name: Prepare two disposable DSH hosts
         env:

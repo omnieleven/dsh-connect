@@ -22,7 +22,7 @@ Before distributing files, run `npm run check:release -- --history --deny-file /
 Install the matching DSH version and a Chromium browser. The suite uses CHROMIUM when set, then searches PATH, then uses Playwright’s browser. Set DSH_BIN to the executable if dsh is outside PATH. When using a Playwright installation with a shared browser directory, pass its absolute path in PLAYWRIGHT_BROWSERS_PATH. Run from a clean checkout with no user profile in the test directory.
 
 ```sh
-npm install -g @deepseek-ai/dsh@0.4.0-rc.1
+npm install -g @deepseek-ai/dsh@0.4.0-rc.2
 npm run test:browser
 ```
 
@@ -34,7 +34,9 @@ npm run test:browser -- scripts/app-test.js scripts/language-test.js scripts/con
 
 The runner starts two real DSH instances with temporary home directories, workspaces, identities, and loopback ports. It checks pairing, direct WebSocket and WebRTC transports, encrypted relay, host switching without navigation, script reuse, isolated drafts, version mismatch, cancellation, authorization, revocation, and stale connection URLs. The app checks cover the manifest, icon decoding, bilingual UI, safe areas, simulated keyboard and background events, and offline recovery. The reopen test checks standalone edge gestures and exclusions, offline startup, encrypted records, byte counts on a warm connection and cleanup. Chromium uses CDP touch input. WebKit and Firefox use synthetic touch events. These do not test the OS gesture recognizer.
 
-For mixed releases, set `DSH_BIN` and `SECOND_DSH_BIN` to separate official 0.4.0-rc.1 and 0.3.0-rc.5 executables. Run `node scripts/e2e.js switch-test.js`, then swap the paths. After a build, `TEST_ENGINE=webkit node scripts/e2e.js scripts/library-test.js scripts/resume-test.js scripts/continuity-test.js` exercises the reopen test with Playwright WebKit. Substitute `firefox` for Gecko. Install the selected Playwright engine and its system libraries first.
+For in-app connections, point `DSH_BIN` and `SECOND_DESKTOP_DSH_BIN` to official 0.4.0-rc.2 and rc.1 executables. Run `node scripts/e2e.js scripts/desktop-session-test.js`, then swap the paths.
+
+For the older Web archive, set `DSH_BIN` and `SECOND_DSH_BIN` to separate official 0.4.0-rc.1 and 0.3.0-rc.5 executables. Run `node scripts/e2e.js switch-test.js`, then swap the paths. After a build, `TEST_ENGINE=webkit node scripts/e2e.js scripts/library-test.js scripts/resume-test.js scripts/continuity-test.js` exercises the reopen test with Playwright WebKit. Substitute `firefox` for Gecko. Install the selected Playwright engine and its system libraries first.
 
 Run `npm run test:browser -- scripts/session-test.js` for mobile session creation. A separate pair of temporary hosts uses a deterministic local model. The test starts in a populated chat and checks the first reply, offline recovery, host switches and persisted history. It simulates an installed app by default. Set `TEST_WEB_MODE=browser` for a browser tab or `TEST_ENGINE=webkit` for WebKit. Swap `DSH_BIN` and `SECOND_DSH_BIN` to reverse the host versions. Check a physical iPhone separately.
 
@@ -49,12 +51,12 @@ The individual browser scripts may issue invites, revoke devices and update DSH 
 
 ## Checking startup modules
 
-Run `node scripts/check-native.js PATH_A PATH_B` with the `node_modules/@deepseek-ai` directories from clean, version-locked installations of the two supported DSH releases. The check reads their published browser bundles. To support a new release, review the service contracts, native message keys, slot registrations, source map trailer and startup module list. Only then update the version checks and regenerate both profiles with `--write`. Never derive pins from a running host.
+Run `node scripts/check-native.js PATH_A PATH_B PATH_C` with the `node_modules/@deepseek-ai` directories from clean, version-locked installations of DSH 0.4.0-rc.2, 0.4.0-rc.1 and 0.3.0-rc.5. The check reads their published browser bundles. To support a new release, review the service contracts, native message keys, slot registrations, source map trailer and startup module list. The online range comes from `engines.dsh` in `package.json`. Only add audited builds to `reviewedReleases` in `web/releases.js` and regenerate offline digests with `--write`. Never derive pins from a running host.
 
 For the Desktop variants, verify the vendor archives and extract their bundled packages away from user data. Supply each `@deepseek-ai` directory separately.
 
 ```sh
-node scripts/check-native.js NPM_A NPM_B --mac-arm64 DESKTOP_A --mac-arm64 DESKTOP_B
+node scripts/check-native.js NPM_A NPM_B NPM_C --mac-arm64 DESKTOP_A --mac-arm64 DESKTOP_B --mac-arm64 DESKTOP_C
 ```
 
 The verifier compares the Desktop files against the corresponding npm sources, allowing only a one-to-one substitution of generated CSS prefixes. It tests the combined script, its compressed cache and rejection of mixed builds. Supply all four roots when writing new pins. Browser verification always uses exact bytes.
@@ -77,18 +79,18 @@ Set the matching version in the package and lockfile. Update `.github/release/no
 
 The **Release** workflow rehearses the build and browser tests on pull requests with read-only access. It runs them again for the exact tag before a public release. The build checks the source, tests the Worker and self-hosted relay, and packages the plugin, source ZIP, static Web ZIP and `SHA256SUMS`. Two jobs download that same artifact, verify the checksum manifest against the build output and compare every file in the Web ZIP with a clean build.
 
-Each browser uses a fresh profile in a temporary directory. The browser exits and reopens with that same profile at upgrade and rollback. It starts with the published 0.7.0 Web ZIP at a loopback origin. It pairs with a disposable host, imports a populated chat and upgrades the site in place. WebKit on macOS simulates a standalone app and Chromium on Linux simulates a browser tab. The two runs reverse the 0.3 and 0.4 hosts. A tap must reach the selected host once, display the returned session and show the first reply from its local model. The tests verify refresh, switching hosts, unchanged device pairings and reading old and new conversations after rollback. They never clear storage to force an update. The previous Web ZIP has a pinned SHA-256. A fork without that release can set the repository variable `BASELINE_REPOSITORY` to the upstream `owner/repository`.
+Each browser uses a fresh profile in a temporary directory. The browser exits and reopens with that same profile at upgrade and rollback. It starts with a published Web ZIP (0.7.2 for WebKit and 0.7.0 for Chromium) at a loopback origin. It pairs with a disposable host, imports a populated chat and upgrades the site in place. WebKit on macOS simulates a standalone app and Chromium on Linux simulates a browser tab. The two runs reverse the 0.3 and 0.4 hosts. A tap must reach the selected host once, display the returned session and show the first reply from its local model. The tests verify refresh, switching hosts, unchanged device pairings and reading old and new conversations after rollback. They never clear storage to force an update. The previous Web ZIP has a pinned SHA-256. A fork without that release can set the repository variable `BASELINE_REPOSITORY` to the upstream `owner/repository`.
 
-To reproduce, use a clean checkout at the tested commit and a new output directory. Set `DSH_BIN` and `SECOND_DSH_BIN` as described above. Download the previous Web ZIP from the 0.7.0 release. You can also use an unpacked Actions artifact for the last two commands.
+To reproduce, use a clean checkout at the tested commit and a new output directory. Set `DSH_BIN` and `SECOND_DSH_BIN` as described above. Download both Web ZIPs from the 0.7.2 and 0.7.0 releases. You can also use an unpacked Actions artifact for the last two commands.
 
 ```sh
 npm ci --ignore-scripts
 npm run build
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/../browsers"
 node node_modules/playwright-core/cli.js install chromium webkit
-python3 .github/release/package.py v0.7.2 ../assets
+python3 .github/release/package.py v0.7.3 ../assets
 (cd ../assets && sha256sum -c SHA256SUMS)
-TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.0.zip ../assets
+TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.2.zip ../assets
 first="$DSH_BIN"
 TEST_ENGINE=chromium TEST_WEB_MODE=browser DSH_BIN="$SECOND_DSH_BIN" SECOND_DSH_BIN="$first" npm run test:web-archive -- ../dsh-connect-web-0.7.0.zip ../assets
 ```
@@ -99,7 +101,7 @@ To retry an existing tag that supports these tests, use **Actions → Release �
 
 ## Desktop first-run regression
 
-In isolated profiles, install the scoped archive through the official third-party plugin dialog. Check both a clean install and an upgrade from 0.7.1. **Enable now** must expose one sidebar **Hosts** entry and one optional relay input. Opening the picker must not start a LAN listener or mint an invitation. With synthetic data, test two Desktop profiles on the same private subnet, restart the host, add a temporary relay, update the pairing without duplicating the device, then disable LAN and verify recovery. Verify that remote clients cannot offer the local computer. Use `node scripts/e2e.js scripts/route-test.js scripts/desktop-session-test.js` to cover a relay-free Web client with QR and an in-app session over relay only. Verify the native installer and window separately.
+In isolated profiles, install the scoped archive through the official third-party plugin dialog. Check both a clean install and an upgrade from 0.7.2. **Enable now** must expose one sidebar **Hosts** entry and one optional relay input. Opening the picker must not start a LAN listener or mint an invitation. With synthetic data, test two Desktop profiles on the same private subnet, restart the host, add a temporary relay, update the pairing without duplicating the device, then disable LAN and verify recovery. Verify that remote clients cannot offer the local computer. Use `node scripts/e2e.js scripts/route-test.js scripts/desktop-session-test.js` to cover a relay-free Web client with QR and an in-app session over relay only. Verify the native installer and window separately.
 
 `npm test` runs local authorization, concurrent setup, cancellation and file preservation checks in an isolated process. The npm workflow also runs `.github/npm/check-desktop.mjs` against the installed host entry and compiled client registrations under a simulated Desktop origin. Run the separate Desktop interaction check above as well.
 

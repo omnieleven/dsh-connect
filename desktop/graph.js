@@ -1,4 +1,4 @@
-import { shellRelease } from "../web/releases.js";
+import { desktopRelease, workspaceModules } from "../web/releases.js";
 
 // Only the installed Desktop's own DSH code runs in the remote work area.
 // Do not use a peer's bundle URL, dependency declarations, bootstrap batch,
@@ -29,16 +29,20 @@ client-ui-user-questions client-ui-workspace host-directory-picker-auto message-
     .map((id) => prefix + id),
 );
 
-const same = (r) =>
-  r?.version === shellRelease.version && r.commit === shellRelease.commit;
-
 export function localEntries(local) {
-  if (!same(local?.release)) throw Error("version");
+  if (
+    !desktopRelease(local?.release) ||
+    !Array.isArray(local.entries) ||
+    local.entries.length > 1024 ||
+    new Set(local.entries.map((row) => row?.id)).size !== local.entries.length
+  )
+    throw Error("version");
   return local.entries
-    .filter((row) => allowed.has(row.id))
+    .filter((row) => allowed.has(row?.id))
     .map(({ id, rev, url, inject, external, immediately, isolation }) => {
       if (
         isolation?.script ||
+        typeof rev !== "string" ||
         !/^[a-f0-9]{12}$/.test(rev) ||
         url !== "plugins/??" + id + "/client.js&rev=" + rev
       )
@@ -119,9 +123,10 @@ function presentation(id, values) {
 }
 
 export const guestId = "dsh-connect-guest";
-export function guestGraph(rows, remote) {
+export function guestGraph({ rows, release }, remote) {
   if (
-    !same(remote?.release) ||
+    !desktopRelease(release) ||
+    !desktopRelease(remote?.release) ||
     !Array.isArray(remote.entries) ||
     remote.entries.length > 1024 ||
     remote.entries.some((row) => typeof row?.id !== "string")
@@ -136,18 +141,8 @@ export function guestGraph(rows, remote) {
       const config = presentation(row.id, peers.get(row.id).config);
       return config === undefined ? row : { ...row, config };
     });
-  for (const required of [
-    "client-modules",
-    "client-connection",
-    "client-ui-renderer",
-    "client-ui-workspace",
-    "client-ui-chat",
-    "api-remotes",
-    "api-gateway",
-    "api-session-controller",
-  ])
-    if (!entries.some((row) => row.id === prefix + required))
-      throw Error("version");
+  for (const id of workspaceModules)
+    if (!entries.some((row) => row.id === id)) throw Error("version");
   entries.push({
     id: guestId,
     rev: "1",
@@ -161,7 +156,8 @@ export function guestGraph(rows, remote) {
   });
   return {
     rev: "desktop",
-    release: shellRelease,
+    // The guest executes the installed client's code, even on a mixed pair.
+    release: { version: release.version, commit: release.commit },
     entries,
     batches: [
       {

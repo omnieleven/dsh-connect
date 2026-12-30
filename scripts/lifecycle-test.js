@@ -38,7 +38,7 @@ try {
   });
   await page.locator("#dsc-confirm").click();
   await page
-    .getByText(/DSH 版本不一致/)
+    .getByText(/DSH 版本在兼容范围内/)
     .first()
     .waitFor({ timeout: 35000 });
   assert.equal(await page.locator("[data-composer-input]").count(), 0);

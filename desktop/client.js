@@ -9,6 +9,8 @@ import {
   releaseWorkspace,
 } from "./workspace.js";
 
+export { desktopVersion } from "../web/releases.js";
+
 const retryable = new Set([
   "interrupted",
   "unreachable",
@@ -172,7 +174,7 @@ export function desktopClient(storage, allowLan = false) {
         manifest(m, label) {
           if (!current()) return;
           try {
-            const graph = guestGraph(local.rows, m.graph);
+            const graph = guestGraph(local, m.graph);
             const id = graph.entries.map((row) => row.id).join(",");
             if (workspace && id !== graphId) return fail("loadDesktop");
             graphId = id;

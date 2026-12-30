@@ -15,6 +15,9 @@ if (basename(file) !== owner + "-dsh-connect-" + version + ".tgz")
 const sri = "sha512-" + createHash("sha512").update(readFileSync(file)).digest("base64");
 const url = "https://registry.npmjs.org/@" + owner + "%2fdsh-connect/" + version;
 const wait = process.argv[3] === "--wait";
+// npm can take several minutes to expose a processed publication.
+// Only retry missing metadata. A mismatched published digest is fatal.
+const deadline = Date.now() + 10 * 60_000;
 for (let attempt = 0; ; attempt++) {
   const response = await fetch(url, {
     signal: AbortSignal.timeout(15000),
@@ -26,8 +29,8 @@ for (let attempt = 0; ; attempt++) {
       console.log("missing");
       break;
     }
-    if (attempt >= 10) throw Error("Package has not appeared on npm");
-    await delay(4000);
+    if (Date.now() >= deadline) throw Error("Package has not appeared on npm");
+    await delay(Math.min(4000 * (attempt + 1), 15000));
     continue;
   }
   if (!response.ok) throw Error("npm lookup returned HTTP " + response.status);
