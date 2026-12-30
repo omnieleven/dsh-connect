@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 BASE = Path(__file__).resolve().parent
 RUNTIME = (
-    "admin.js", "channel.js", "devices.js", "history.js", "host-config.js", "manage.js",
+    "admin.js", "channel.js", "devices.js", "history.js", "host-config.js", "lan.js", "manage.js",
     "plugin.js", "dist/plugin-ui.js", "scripts/cli.js", "ui/config.js",
 )
 DOCS = ("LICENSE", "SECURITY.md", "SECURITY.zh-CN.md", "THIRD_PARTY_NOTICES.txt")
@@ -76,11 +76,11 @@ def build(repo, tag, assets, output):
         "package.json": encode(manifest),
         "locale/en.json": encode({"meta": {
             "title": "DSH Connect",
-            "description": "Connect your phone to this computer over a direct or end-to-end encrypted relay connection.",
+            "description": "Connect to another DSH host or share this computer with trusted devices. Direct and relay connections are end-to-end encrypted.",
         }}),
         "locale/zh.json": encode({"meta": {
             "title": "DSH Connect",
-            "description": "从手机访问这台电脑的 DSH 会话和工作区。优先直连，也可使用端到端加密中继。",
+            "description": "连接其他 DSH 主机，或与可信设备共享这台电脑。直连和中继均使用端到端加密。",
         }}),
         "plugin/package.json": encode({
             "name": pkg["name"], "version": version, "private": True,

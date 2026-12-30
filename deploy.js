@@ -73,10 +73,12 @@ function deploy() {
     if (!domain)
       return report(
         text(
-          "Deployment completed. Set the web address with node manage.js set url https://dsh.example.org",
-          "部署完成。请用 node manage.js set url https://dsh.example.org 设置实际的 Web 地址。",
+          "Deployment completed. Run node manage.js set relay with your relay origin. Use node manage.js set url for optional browser links.",
+          "部署完成。请用 node manage.js set relay 设置中继地址。需要网页邀请链接时可用 node manage.js set url 设置站点。",
         ),
       );
+    if (!cfg.relay || cfg.relay === cfg.url)
+      run(["manage.js", "set", "relay", "https://" + domain]);
     run(["manage.js", "set", "url", "https://" + domain]);
   } else console.log(text("Web address unchanged", "已保留 Web 地址"), cfg.url);
 }

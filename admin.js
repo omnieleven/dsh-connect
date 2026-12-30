@@ -1,8 +1,9 @@
 import { updateDevices, readDevices } from "./devices.js";
 import { randomBytes } from "node:crypto";
 import QR from "qrcode";
+import { relayAddress, webAddress, validate } from "./ui/config.js";
 
-export function createInvite(cfg, db, seconds = 600) {
+export function createInvite(cfg, db, seconds = 600, onlyIfIdle = false) {
   if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 86400)
     throw Error("invalid invite lifetime");
   const invite = {
@@ -10,21 +11,31 @@ export function createInvite(cfg, db, seconds = 600) {
     key: randomBytes(32).toString("hex"),
     until: Date.now() + 1000 * seconds,
   };
-  updateDevices(db, (state) => {
-    state.invite = invite;
-  });
-  const client = {
+  const web = webAddress(cfg.url);
+  const client = validate({
     host: cfg.publicKey,
     room: cfg.room,
     name: cfg.name,
-    relay: cfg.relay || cfg.url,
+    relay: process.env.DIRECT_ONLY === "1" ? null : relayAddress(cfg),
     direct: cfg.direct,
+    lan: cfg.lan,
     invite: invite.key,
-  };
+    canUpdate: 1,
+  });
+  const payload = Buffer.from(JSON.stringify(client)).toString("base64url");
+  if (payload.length > 5000) throw Error("invalid invitation length");
   const link =
-    new URL(cfg.url).origin +
-    "/#" +
-    Buffer.from(JSON.stringify(client)).toString("base64url");
+    web && (client.relay || client.direct)
+      ? web + "/#" + payload
+      : "dsh-connect:" + payload;
+  // CLI and Desktop may issue concurrently. Opening a local share sheet
+  // must not replace a code that another operation just created.
+  const issued = updateDevices(db, (state) => {
+    if (onlyIfIdle && pendingInvite(state)) return false;
+    state.invite = invite;
+    return true;
+  });
+  if (!issued) return;
   return { id: invite.id, link, until: invite.until };
 }
 // Only the issuing response contains a pairing capability. A later
@@ -82,7 +93,7 @@ async function setupInput(req, updating) {
     typeof value !== "object" ||
     Object.keys(value).some(
       (k) =>
-        !(updating && k === "revision") &&
+        !(updating && (k === "revision" || k === "expectedInvite")) &&
         ![
           "url",
           "name",
@@ -90,6 +101,8 @@ async function setupInput(req, updating) {
           "token",
           "confirmWeb",
           "confirmRelay",
+          "lanAddress",
+          "confirmLan",
         ].includes(k),
     )
   )
@@ -129,7 +142,9 @@ export function installAdmin(ctx, host) {
           const reply = (data) => res.end(JSON.stringify(data));
           const device = req.headers["x-revoke-device"];
           const revoke = req.headers["x-revoke-invite"];
-          const issue = req.headers["x-issue-invite"] === "1";
+          const pairing = desktop && req.headers["x-connect-pair"] === "1";
+          const fresh = pairing && req.headers["x-issue-invite"] === "new";
+          const issue = fresh || req.headers["x-issue-invite"] === "1";
           const setup = req.headers["x-connect-setup"] === "1";
           const update = req.headers["x-connect-update"] === "1";
           const cancel = req.headers["x-connect-cancel"];
@@ -171,7 +186,14 @@ export function installAdmin(ctx, host) {
               };
               try {
                 const input = await setupInput(req, update);
-                error = await host.configure(input, controller.signal);
+                if (
+                  !pairing &&
+                  ["lanAddress", "confirmLan", "expectedInvite"].some((k) =>
+                    Object.hasOwn(input, k),
+                  )
+                )
+                  error = "invalidSetup";
+                else error = await host.configure(input, controller.signal);
               } catch {
                 error = "invalidSetup";
               } finally {
@@ -184,6 +206,7 @@ export function installAdmin(ctx, host) {
           if (host.setup)
             return reply({
               error,
+              ...(pairing && host.pairing ? { local: host.pairing() } : {}),
               setup:
                 !desktop && host.setup === "newHost" ? "setupCLI" : host.setup,
             });
@@ -193,20 +216,34 @@ export function installAdmin(ctx, host) {
               delete state.allowed[device];
             });
           if (revoke) revokeInvite(db, revoke);
+          const cfg = host.cfg;
+          const relay =
+            process.env.DIRECT_ONLY === "1" ? null : relayAddress(cfg);
+          const lan = host.lan?.();
+          const route = !!(relay || cfg.direct || lan);
           let invite;
-          if (issue) {
-            const info = createInvite(host.cfg, db);
-            invite = {
-              ...info,
-              png: await QR.toDataURL(info.link, { width: 340 }),
-            };
+          if (issue && !route) error = "noRoute";
+          if (issue && route) {
+            const info = createInvite({ ...cfg, lan }, db, 600, fresh);
+            if (info)
+              invite = {
+                ...info,
+                png:
+                  !relay && !cfg.direct
+                    ? undefined
+                    : await QR.toDataURL(info.link, {
+                        scale: 6,
+                        margin: 4,
+                      }).catch(() => undefined),
+              };
           }
-          const { cfg, online } = host;
+          const { online } = host;
           const data = readDevices(db);
           const pending = pendingInvite(data);
           return reply({
             error,
             connection: desktop ? host.settings?.() : undefined,
+            ...(pairing && host.pairing ? { local: host.pairing() } : {}),
             devices: data.allowed,
             online: online(),
             pending,
@@ -214,8 +251,9 @@ export function installAdmin(ctx, host) {
             host: {
               name: cfg.name,
               publicKey: cfg.publicKey,
-              url: cfg.url,
-              relay: cfg.relay || cfg.url,
+              url: webAddress(cfg.url),
+              relay,
+              ...(cfg.direct ? { direct: cfg.direct } : {}),
             },
           });
         },

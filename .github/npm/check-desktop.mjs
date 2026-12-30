@@ -41,11 +41,12 @@ try {
   rmSync(profile, { recursive: true, force: true });
 }
 
-function slotsFor(url, framed = false) {
+function slotsFor(url, framed = false, version = "0.4.0-rc.1") {
   let module;
   const isolated = {
     location: new URL(url),
     dshDesktopBoot: { ready() {} },
+    __DSH_BOOT__: { release: { version } },
     localStorage: { getItem: () => null },
     __ModuleLoader__: {
       load(value) {
@@ -72,23 +73,29 @@ function slotsFor(url, framed = false) {
         inject: (_, run) => run(),
         register(options, component) {
           assert.equal(typeof component, "function");
+          assert(!slots.has(options.name), "duplicate " + options.name);
           slots.set(options.name, options);
         },
       },
     });
   return slots;
 }
-for (const origin of ["dsh-app://app/", "http://127.0.0.1:3000/"]) {
-  const slots = slotsFor(origin);
-  for (const slot of ["plugins.bundle.config", "plugins.bundle.activation"])
-    assert.equal(slots.get(slot)?.key, pkg.name, slot);
-  for (const slot of ["sidebar.footer.action", "settings.section"])
-    assert.equal(slots.get(slot)?.id, "dsh-connect", slot);
-  assert.equal(
-    slots.get("plugins.bundle.config").inject().api.getSnapshot().local,
-    true,
-  );
+const desktop = slotsFor("dsh-app://app/");
+for (const slot of ["plugins.bundle.config", "plugins.bundle.activation"])
+  assert.equal(desktop.get(slot)?.key, pkg.name, slot);
+const loopback = slotsFor("http://127.0.0.1:3000/");
+for (const slots of [desktop, loopback]) {
+  const entry = slots.get("sidebar.footer.action");
+  assert.equal(entry?.id, "dsh-connect");
+  assert.equal(entry.inject().api.getSnapshot().local, true);
+  assert.equal(entry.inject().api.getSnapshot().desktop, true);
+  assert(!slots.has("conversation.hero.options"));
+  assert.equal(slots.has("settings.section"), slots === loopback);
+  assert.equal(slots.has("plugins.bundle.config"), slots === desktop);
 }
+const legacy = slotsFor("http://127.0.0.1:3000/", false, "0.3.0-rc.5");
+assert.equal(legacy.get("settings.section")?.id, "dsh-connect");
+assert(!legacy.has("sidebar.footer.action"));
 assert.equal(slotsFor("dsh-app://shell/").size, 0);
 assert.equal(slotsFor("dsh-app://app/", true).size, 0);
 assert.equal(slotsFor("https://app.example.org/").size, 0);

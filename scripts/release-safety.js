@@ -64,6 +64,9 @@ const references = new Set([
   "docs.npmjs.com",
 ]);
 const generatedOrigins = new Set([
+  // The split setup form adds only relay.example.org to the two sets below.
+  "17inBmxgqhpa8y5IIaM1oGgkIEJ2QgQ0Yr0RYu5H28Y=",
+  "ycidL1LaNaWaj+t1g4pDa/+PeYDsnOti82shwo3F2ts=",
   // Same official scripts with the setup form's app.example.org placeholder.
   "MP9JUxdXD12FgzYvMcnOCBlhkplVRqWB9iQewqxZR44=",
   "z2aBMhS6oW1rU9sYqBILwbQGlaudwQ/Ku8cD95WgNCU=",

@@ -1,9 +1,9 @@
+import { scanImage, scanCamera } from "./scan.js";
 import { ensureWorker, installWindow, cachePreparation } from "./app.js";
 import { forgetStorage, readingWriter } from "./storage.js";
 import { browserLanguage } from "./language.js";
 import { browserRuntime } from "./runtime.js";
 import { createWebConnectionRpc } from "@deepseek-ai/dsh-client-connection/src/client/rpc.ts";
-import { bytes, keypair } from "../channel.js";
 import { createLink, mark, unavailable, routeTimers } from "./link.js";
 import {
   createModel,
@@ -86,6 +86,8 @@ function main() {
         .catch(() => {});
     },
   });
+  model.api.scanImage = scanImage;
+  model.api.scanCamera = scanCamera;
   window.__DSH_CONNECT__ = model.api;
   installReading(model.api);
   lock(model.api, () => session?.link?.inspect());
@@ -251,9 +253,6 @@ function main() {
     runtime.showHome();
     if (!worker || !crypto.randomUUID) return model.offline("unsupported");
     const sid = crypto.randomUUID().replaceAll("-", "");
-    const pair = info.secret
-      ? { publicKey: bytes(info.device), secretKey: bytes(info.secret) }
-      : keypair();
 
     let timer,
       failures = 0,
@@ -489,16 +488,12 @@ function main() {
       }, delay);
     }
     function dial(racing = false) {
-      // When RTC already failed for this workspace, stay on its working
-      // path during recovery. A manual Connect starts a fresh selection.
-      const selected = racing
-        ? lastRoute
-        : self.recovering && mode === "auto" && lastRoute === "relay"
-          ? "relay"
-          : mode;
+      // A fresh connection may be on a better network. Only a standby
+      // probe must stick to the one authenticated WebSocket it is testing.
+      const selected = racing ? lastRoute : mode;
       const live = () => session === self && self.link === link;
       const pending = () => session === self && alternate === link;
-      const link = createLink(self, info, pair, selected, {
+      const link = createLink(self, info, selected, {
         stalled() {
           // Race only a paired WebSocket on its proven route. Neither an
           // invitation nor a peer-connection negotiation may be duplicated.

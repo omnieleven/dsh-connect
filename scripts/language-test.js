@@ -6,6 +6,7 @@ import {
   dir,
   ownerURL,
   openHosts,
+  openSettings,
   paired,
   dismissIntro,
   issue,
@@ -61,7 +62,7 @@ try {
     .locator("[data-connect-trigger=sidebar]")
     .waitFor({ timeout: 45000 });
   await dismissIntro(owner);
-  await openHosts(owner);
+  await openSettings(owner);
   await button(owner, "Create invite").click();
   await owner.getByAltText("Single-use invitation QR code").waitFor();
   await button(owner, "Revoke invite").click();
@@ -71,7 +72,13 @@ try {
   console.log("English owner UI issued and revoked an unused invite");
 
   await web.goto(issue(), { waitUntil: "domcontentloaded" });
-  await web.getByRole("combobox", { name: "Connection" }).selectOption("relay");
+  await web.locator("#dsc-confirm").waitFor();
+  assert.equal(
+    await web.getByRole("combobox", { name: "Connection" }).count(),
+    0,
+  );
+  // Pin this transport fixture only. The default UI has no mode selector.
+  await web.evaluate(() => window.__DSH_CONNECT__.mode("relay"));
   await button(web, "Confirm pairing").click();
   await paired(web);
   await dismissIntro(web);
@@ -96,7 +103,7 @@ try {
   await web
     .getByText("Relay · End-to-end encrypted", { exact: true })
     .waitFor();
-  assert.equal(await button(web, "Local access").count(), 0);
+  assert.equal(await web.locator("[data-connect-settings=sharing]").count(), 0);
   await owner.locator('[data-slot="sidebar.settings"] button').first().click();
   await owner.getByText("Settings", { exact: true }).last().click();
   const switchLanguage = async (from, to, lang, copy) => {

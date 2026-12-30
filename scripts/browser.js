@@ -141,7 +141,9 @@ export async function openHosts(frame) {
     .first();
   if (await opener.isVisible()) await opener.click();
   await button.click({ timeout: 9000 });
-  await frame.locator("[data-connect-settings]").waitFor({ timeout: 6000 });
+  await frame
+    .locator("[data-connect-settings=hosts]")
+    .waitFor({ timeout: 6000 });
 }
 export async function openSettings(frame) {
   await frame
@@ -156,5 +158,7 @@ export async function openSettings(frame) {
     .getByText("DSH Connect", { exact: true })
     .first()
     .click({ timeout: 8000 });
-  await frame.locator("[data-connect-settings]").waitFor({ timeout: 8000 });
+  await frame
+    .locator("[data-connect-settings=sharing]")
+    .waitFor({ timeout: 8000 });
 }

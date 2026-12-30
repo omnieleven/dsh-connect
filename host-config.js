@@ -3,7 +3,13 @@ import fs from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { keypair, hex } from "./channel.js";
-import { connectionPlan, endpoint, validate } from "./ui/config.js";
+import {
+  connectionPlan,
+  endpoint,
+  relayAddress,
+  webAddress,
+  validate,
+} from "./ui/config.js";
 import { readDevices } from "./devices.js";
 
 const validToken = (s) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
@@ -12,7 +18,7 @@ export function hostName(value) {
     typeof value !== "string" ||
     !value.trim() ||
     value.length > 100 ||
-    /\p{Cc}/u.test(value)
+    /[\p{Cc}\p{Bidi_Control}]/u.test(value)
   )
     throw Error("invalidName");
   return value.trim();
@@ -20,22 +26,23 @@ export function hostName(value) {
 
 // CLI and Desktop create exactly the same identity. Only the CLI can choose
 // to mint a new registration credential when deploying a relay of its own.
-export function newHost({ name, url, relay, token }) {
-  name = hostName(name);
-  if (!validToken(token)) throw Error("invalidToken");
-  url = endpoint(url, "web");
-  if (relay !== undefined && relay !== "") relay = endpoint(relay);
+export function localHost(name, direct) {
   const pair = keypair();
   return {
-    name,
-    url,
-    ...(relay ? { relay } : {}),
+    name: hostName(name),
+    url: "",
+    relay: null,
+    ...(direct ? { direct: endpoint(direct, "direct") } : {}),
     room: randomBytes(16).toString("hex"),
-    token,
     publicKey: hex(pair.publicKey),
     secretKey: hex(pair.secretKey),
     rtc: true,
   };
+}
+export function newHost({ name, url, relay, token }) {
+  if (!validToken(token)) throw Error("invalidToken");
+  ({ url, relay } = connectionPlan(null, { url, relay }));
+  return { ...localHost(name), url, relay, token };
 }
 
 // Construct a replacement from the trusted host. Never merge an untrusted
@@ -47,7 +54,8 @@ export function desktopChange(current, input) {
     throw Error("invalidToken");
   const plan = connectionPlan(current, input);
   const { url, relay, target, relayChanged, webChanged } = plan;
-  if (!token && (!current || relayChanged))
+  if (!relay && token) throw Error("invalidToken");
+  if (relay && !token && (!current || relayChanged))
     throw Error(current ? "newKeyRequired" : "invalidToken");
   if (
     (!current || webChanged || relayChanged || token) &&
@@ -55,10 +63,9 @@ export function desktopChange(current, input) {
   )
     throw Error("confirmTarget");
   if (!current) return { cfg: newHost({ name, url, relay, token }), plan };
-  const cfg = { ...current, name, url };
-  if (relay) cfg.relay = relay;
-  else delete cfg.relay;
-  if (token) cfg.token = token;
+  const cfg = { ...current, name, url, relay };
+  if (!relay) delete cfg.token;
+  else if (token) cfg.token = token;
   return { cfg, plan };
 }
 
@@ -115,10 +122,11 @@ export function writeNewHost(dir, cfg) {
   }
   try {
     write("host.json", cfg);
-    write("server.json", {
-      hash: createHash("sha256").update(cfg.token).digest("hex"),
-      worker: "dsh-connect-" + randomBytes(6).toString("hex"),
-    });
+    if (cfg.token)
+      write("server.json", {
+        hash: createHash("sha256").update(cfg.token).digest("hex"),
+        worker: "dsh-connect-" + randomBytes(6).toString("hex"),
+      });
     write("devices.json", { allowed: {} });
   } catch (error) {
     for (const file of created.reverse()) fs.rmSync(file, { force: true });
@@ -151,20 +159,21 @@ export function bundleHost(profile, env = process.env) {
       return { setup: "newHost", dir, db };
     }
     const cfg = JSON.parse(fs.readFileSync(file, "utf8"));
-    endpoint(cfg.url, "web");
+    webAddress(cfg.url);
     validate(
       {
         name: cfg.name,
         host: cfg.publicKey,
         room: cfg.room,
-        relay: cfg.relay || cfg.url,
+        relay: relayAddress(cfg),
         direct: cfg.direct,
+        lan: cfg.lan,
       },
-      "shortcut",
+      "identity",
     );
     const { allowed } = readDevices(db);
     if (
-      !validToken(cfg.token) ||
+      (cfg.relay === null ? cfg.token !== undefined : !validToken(cfg.token)) ||
       !validToken(cfg.secretKey) ||
       !allowed ||
       typeof allowed !== "object" ||

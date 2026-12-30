@@ -11,7 +11,12 @@ import { Readable } from "node:stream";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { WebSocketServer } from "ws";
-import { bundleHost, newHost, writeNewHost } from "../host-config.js";
+import {
+  bundleHost,
+  localHost,
+  newHost,
+  writeNewHost,
+} from "../host-config.js";
 import { applyBundle } from "../plugin.js";
 import { connectionPlan, relayOrigin } from "../ui/config.js";
 
@@ -168,6 +173,7 @@ test(
     enable();
     const values = {
       name: "Computer",
+      relay: "https://relay.example.org",
       url: "https://app.example.org",
       token: token(),
     };
@@ -182,6 +188,8 @@ test(
       [{ token: "short" }, "invalidToken"],
       [{ url: "http://example.org" }, "invalidAddress"],
       [{ url: "https://example.org/?query" }, "invalidAddress"],
+      [{ relay: "" }, "invalidAddress"],
+      [{ relay: undefined }, "invalidAddress"],
       [{ relay: "ws://relay.example.org" }, "invalidAddress"],
       [{ relay: "https://user@relay.example.org" }, "invalidAddress"],
       [{ dir: "other" }, "invalidSetup"],
@@ -302,8 +310,8 @@ test(
     const task = post({
       setup: {
         name: "Studio",
-        url: "http://127.0.0.1:" + server.address().port,
-        confirmWeb: "http://127.0.0.1:" + server.address().port,
+        relay: "http://127.0.0.1:" + server.address().port,
+        confirmWeb: "",
         confirmRelay: "ws://127.0.0.1:" + server.address().port,
         token: token(),
       },
@@ -330,6 +338,7 @@ test("Missing, partial and unrelated profiles never take over a Desktop identity
   );
   const cfg = newHost({
     name: "Original",
+    relay: "https://example.org",
     url: "https://example.org",
     token: token(),
   });
@@ -354,8 +363,8 @@ test("Missing, partial and unrelated profiles never take over a Desktop identity
 
 const confirm = (input) => ({
   ...input,
-  confirmWeb: new URL(input.url).origin,
-  confirmRelay: relayOrigin(input.relay || input.url),
+  confirmWeb: input.url ? new URL(input.url).origin : "",
+  confirmRelay: relayOrigin(input.relay),
 });
 
 async function until(check) {
@@ -415,11 +424,13 @@ async function configured(
   const a = await fakeRelay(t, shared);
   const b = await fakeRelay(t, shared);
   const cfg = {
-    ...newHost({ name: "Studio", url: a.url, token: a.key }),
+    ...newHost({ name: "Studio", url: a.url, relay: a.url, token: a.key }),
     direct: "wss://direct.example.org/connect",
     rtc: false,
     extra: { untouched: true },
   };
+  // rc.5 used the Web origin as its implicit relay. Load it unchanged.
+  delete cfg.relay;
   if (offline) a.key = token();
   writeNewHost(f.dir, cfg);
   const file = join(f.dir, "host.json");
@@ -492,7 +503,7 @@ test("Desktop compares canonical WebSocket origins and preserves explicit pins",
   );
   for (const [url, relay, webChanged, relayChanged] of [
     ["https://b.example.org", "https://app.example.org", true, false],
-    ["https://b.example.org", "", true, true],
+    ["", "https://app.example.org", true, false],
     ["https://app.example.org", "wss://app.example.org:8443", false, true],
     ["https://app.example.org", "https://relay.example.org", false, true],
   ]) {
@@ -510,8 +521,8 @@ test("Only a Desktop owner can see/edit connection controls. No secret is return
   assert.equal(webState.status, 200);
   assert(!webState.data.connection);
   const initial = await state();
-  assert.equal(initial.connection.relay, "");
-  const edit = confirm(update({ url: b.url, token: b.key }));
+  assert.equal(initial.connection.relay, a.url);
+  const edit = confirm(update({ url: b.url, relay: b.url, token: b.key }));
   for (const options of [
     { peer: { principal: { kind: "guest" } } },
     { peer: { principal: { kind: "owner" } } },
@@ -574,10 +585,19 @@ test("Edit names, pin equivalent origins and change only Web without a new host 
   assert.equal(web.host.url, b.url);
   assert.equal(web.host.relay, pinned);
   assert(read().token === cfg.token);
-  const follow = confirm(
-    update({ url: b.url, relay: "", revision: web.connection.revision }),
+  const missing = update({
+    url: b.url,
+    relay: "",
+    revision: web.connection.revision,
+  });
+  assert.equal((await post({ update: missing })).data.error, "invalidAddress");
+  const clear = confirm(
+    update({ url: "", relay: pinned, revision: web.connection.revision }),
   );
-  assert.equal((await post({ update: follow })).data.error, "newKeyRequired");
+  const cleared = (await post({ update: clear })).data;
+  assert(!cleared.error);
+  assert.equal(cleared.host.url, "");
+  assert.equal(cleared.host.relay, pinned);
   assert.equal(a.visits.length, 1);
   assert.equal(b.visits.length, 0);
   assert(a.ws.clients.has(socket));
@@ -650,10 +670,11 @@ test("A relay move requires a supplied key and an exact confirmation and can be 
   const revert = update({ revision: saved.connection.revision, token: a.key });
   const restored = (await post({ update: confirm(revert) })).data;
   assert(!restored.error && restored.online);
-  assert.equal(restored.connection.relay, "");
-  assert(!Object.hasOwn(read(), "relay"));
+  assert.equal(restored.connection.relay, a.url);
+  assert.equal(read().relay, a.url);
+  assert(read().token === a.key);
   assert.equal(a.duplicate, false);
-  unchanged();
+  unchanged(true);
 });
 
 test("A failed real admission after successful probing restores the old relay without touching disk", async (t) => {
@@ -770,7 +791,7 @@ test("Desktop refuses edits when the relay is forced by the environment", async 
     overrides: { DIRECT_ONLY: "1" },
   });
   assert((await state()).connection.managed);
-  const edit = confirm(update({ url: b.url, token: b.key }));
+  const edit = confirm(update({ url: b.url, relay: b.url, token: b.key }));
   assert.equal((await post({ update: edit })).data.error, "managedRelay");
   assert.equal(b.visits.length, 0);
   unchanged();
@@ -842,7 +863,7 @@ test("A dropped relay and a symlinked host file cannot replace the old host", as
   const { post, a, b, file, update, unchanged } = await configured(t);
   const [socket] = a.ws.clients;
   b.onRegister = ({ socket }) => socket.destroy();
-  const edit = confirm(update({ url: b.url, token: b.key }));
+  const edit = confirm(update({ url: b.url, relay: b.url, token: b.key }));
   assert.equal((await post({ update: edit })).data.error, "relayUnavailable");
   if (process.platform !== "win32") {
     fs.renameSync(file, file + ".original");
@@ -877,3 +898,169 @@ test(
     unchanged(true);
   },
 );
+
+test("A relay-only Desktop can invite without a Web origin and keeps the device database on later Web changes", async (t) => {
+  const { dir, post, enable, stop } = fixture(t);
+  const relay = await fakeRelay(t);
+  enable();
+  const setup = confirm({ name: "Studio", relay: relay.url, token: relay.key });
+  const out = (await post({ setup })).data;
+  assert(!out.error && out.online);
+  assert.equal(out.host.url, "");
+  assert.equal(out.host.relay, relay.url);
+  const snapshot = () => JSON.parse(fs.readFileSync(join(dir, "host.json")));
+  const original = snapshot();
+  assert(original.token === relay.key);
+  const { invite } = (await post({ headers: { "x-issue-invite": "1" } })).data;
+  assert(
+    invite.link.startsWith("dsh-connect:") &&
+      invite.png.startsWith("data:image/png"),
+  );
+  const info = JSON.parse(Buffer.from(invite.link.slice(12), "base64url"));
+  assert.equal(info.canUpdate, 1);
+  assert.deepEqual(Object.keys(info).sort(), [
+    "canUpdate",
+    "host",
+    "invite",
+    "name",
+    "relay",
+    "room",
+  ]);
+  assert(
+    info.host === original.publicKey &&
+      info.room === original.room &&
+      info.relay === relay.url &&
+      info.invite !== relay.key,
+  );
+  assert(!(await post()).data.invite);
+  await post({ headers: { "x-revoke-invite": invite.id } });
+  const add = confirm({
+    ...out.host,
+    name: "Studio",
+    url: "https://web.example.org",
+    revision: out.connection.revision,
+  });
+  delete add.publicKey;
+  const edited = (await post({ update: add })).data;
+  assert(!edited.error);
+  assert.equal(edited.host.url, add.url);
+  assert(
+    edited.host.publicKey === original.publicKey &&
+      snapshot().token === original.token,
+  );
+  assert.equal(relay.visits.length, 1);
+  const next = (await post({ headers: { "x-issue-invite": "1" } })).data.invite;
+  assert(
+    next.link.startsWith(add.url + "/#") && next.png.startsWith("data:image/"),
+  );
+  assert(
+    JSON.parse(Buffer.from(new URL(next.link).hash.slice(1), "base64url"))
+      .relay === relay.url,
+  );
+  stop();
+});
+
+test("LAN consent is Desktop only. An invalid interface or guessed consent never creates a host", async (t) => {
+  const { enable, post, dir } = fixture(t);
+  enable();
+  const headers = { "x-connect-pair": "1" };
+  const ip = "127.0.0.1";
+  const input = { lanAddress: ip, confirmLan: ip, name: "DSH" };
+  const web = {
+    ...headers,
+    origin: "http://127.0.0.1:23456",
+    cookie: undefined,
+  };
+  assert.equal((await post({ headers: web, setup: input })).status, 403);
+  assert(!(await post({ headers: web })).data.local);
+  assert(!(await post()).data.local);
+  assert(Array.isArray((await post({ headers })).data.local.interfaces));
+  for (const change of [
+    {},
+    { confirmLan: "" },
+    { lanAddress: null, confirmLan: null },
+    { token: token() },
+    { relay: null },
+    { lanAddress: "0.0.0.0", confirmLan: "0.0.0.0" },
+  ]) {
+    const out = await post({ headers, setup: { ...input, ...change } });
+    assert(out.data.error);
+    assert(!fs.existsSync(dir));
+  }
+});
+
+test("Only an explicit owner pairing action issues an invite. Reopening never rotates or re-displays a pending secret", async (t) => {
+  const { dir, enable, post } = fixture(t);
+  const host = localHost("Studio", "wss://direct.example.org/socket");
+  writeNewHost(dir, host);
+  enable();
+  const open = { "x-connect-pair": "1", "x-issue-invite": "new" };
+  const file = join(dir, "devices.json");
+  const before = fs.readFileSync(file, "utf8");
+  for (const headers of [
+    {},
+    { "x-connect-pair": "1" },
+    { "x-issue-invite": "new" },
+    { ...open, origin: "http://127.0.0.1:23456", cookie: undefined },
+  ]) {
+    const data = (await post({ headers })).data;
+    assert(!data.pending && !data.invite);
+    assert.equal(fs.readFileSync(file, "utf8"), before);
+  }
+  const issued = (await post({ headers: open })).data;
+  assert(issued.invite.png.startsWith("data:image/png"));
+  assert(!issued.host.relay && !issued.host.url);
+  const current = fs.readFileSync(file, "utf8");
+  for (const headers of [open, {}, { "x-connect-pair": "1" }]) {
+    const out = (await post({ headers })).data;
+    assert.equal(out.pending.id, issued.pending.id);
+    assert(
+      !out.invite &&
+        !JSON.stringify(out).includes(JSON.parse(current).invite.key),
+    );
+    assert.equal(fs.readFileSync(file, "utf8"), current);
+  }
+  await post({ headers: { "x-revoke-invite": issued.pending.id } });
+  const replacement = (await post({ headers: open })).data;
+  assert(replacement.invite && replacement.pending.id !== issued.pending.id);
+});
+
+test("A stale LAN dialog cannot invalidate a newer code or clear an unrelated address", async (t) => {
+  const { dir, enable, post } = fixture(t);
+  const host = localHost("Studio", "wss://direct.example.org/socket");
+  // Unavailable synthetic interface. No real port is opened by this test.
+  host.lan = {
+    address: [10, 40, 50, 60].join("."),
+    port: 3456,
+    name: "absent-test-interface",
+    prefix: 24,
+  };
+  writeNewHost(dir, host);
+  enable();
+  const headers = { "x-connect-pair": "1" };
+  const first = (await post({ headers: { ...headers, "x-issue-invite": "1" } }))
+    .data;
+  assert(first.local.enabled && !first.local.active);
+  const changed = (
+    await post({ headers: { ...headers, "x-issue-invite": "1" } })
+  ).data;
+  const update = {
+    revision: first.local.revision,
+    lanAddress: null,
+    confirmLan: null,
+    expectedInvite: first.pending.id,
+  };
+  assert.equal((await post({ update })).data.error, "invalidSetup");
+  const stale = await post({ headers, update });
+  assert.equal(stale.data.error, "pendingAddress");
+  assert.equal(stale.data.pending.id, changed.pending.id);
+  assert(stale.data.local.enabled);
+  update.expectedInvite = changed.pending.id;
+  const done = (await post({ headers, update })).data;
+  assert(!done.error && !done.pending && !done.local.enabled);
+  const cfg = JSON.parse(fs.readFileSync(join(dir, "host.json")));
+  assert(
+    !cfg.lan && cfg.direct === host.direct && cfg.publicKey === host.publicKey,
+  );
+  assert(!fs.existsSync(join(dir, "server.json")));
+});

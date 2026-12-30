@@ -1,31 +1,34 @@
-# Use an existing DeepSeek Harness Desktop host
+# Connect and share hosts in DeepSeek Harness Desktop
 
 English · [简体中文](DESKTOP.zh-CN.md)
 
-Use this path to open the **same** sessions, workspaces, models and tools that are on your computer. Desktop remains the only DSH host. The Web client and relay can run together on Cloudflare or on a separate [Node server](README.md#self-hosting-and-connectivity).
+Connect to trusted DSH hosts and optionally share this computer. The relay and Web App can be deployed separately. Pairing grants owner privileges, including file and terminal access.
 
 > A paired browser has full DSH owner privileges, including files and terminal commands. Follow the [security model](SECURITY.md). Use a dedicated HTTPS site that you trust. A public Web publisher can change the code that handles your keys.
 
-## Install the scoped npm bundle
+## Install in Desktop
 
-Use a build that includes the Desktop setup panel. The 0.7.1 npm package logs a missing host configuration but leaves Desktop without settings even if the component is running. Upgrade just the plugin. The 0.7.1 Web app and relay remain compatible.
+1. Choose **Plugins → Add plugin → Install a third-party plugin**. Enter the full scoped name in the release notes or the absolute path to the verified scoped bundle's `.tgz` file. Keep the archive intact at a stable path. On macOS, select it in Finder and press ⌥⌘C to copy the path.
+2. Choose **Enable now**. Open **Hosts** at the bottom of the sidebar. If 0.7.1 only shows a running status, upgrade the scoped package in the same profile.
 
-1. In **Plugins**, open the menu beside **Add plugin** and select **Install a third-party plugin**. Enter the full scoped package name in the release instructions or the absolute path to a verified **scoped npm bundle** `.tgz`. Keep local archives intact in a stable location. On macOS, select the file in Finder and press ⌥⌘C to copy its path. The npm bundle registers its own patch.
-2. Click **Enable now**. The same panel is available under **Plugins → DSH Connect → Settings**, **Settings → DSH Connect** and **Hosts & devices** in the sidebar.
-3. **First connection**. Under **Connect this computer**, enter the computer name, Web address and relay registration key. Leave the relay address empty for a combined deployment. For a separate relay, enter its WSS or HTTPS origin. Check the destination before entering your deployment's 64-character lowercase hexadecimal `RELAY_SECRET`. Keep it out of chat and public Web pages.
-4. Choose **Review addresses**, then **Connect and save**. After registration, use **Local access → Create invite** to pair a phone. Scan the QR code and compare fingerprints. Back up the private directory at `${DSH_HOME:-$HOME/.dsh}/profiles/desktop/.dsh-connect` securely. Exclude it from sync and shared backups. Enabling the plugin alone creates no identity and starts no relay connection for a new user.
+### Connect to another computer
 
-**Existing host**. Stop any process using the same identity. Set `CONNECT_DIR` in `${DSH_HOME:-$HOME/.dsh}/profiles/desktop/.env` to the original absolute path, then restart. It takes precedence over the default. Avoid reinitializing an existing or incomplete directory. To remove the npm bundle, use the uninstall action in Plugins and secure or retire the private identity separately.
+Open **Hosts → Add host** and paste the one-time code or invite link from the other computer. For the first host the field is already open. Compare the fingerprint with the one on that computer before confirming. No relay setup or Web App address is required on the receiving device. Desktop starts on Local and remembers your last session per pairing. It pauses input during an outage. Save work before switching to another computer.
 
-### Edit an online or offline host
+The in-app workspace supports DSH 0.4.0-rc.1 build `ffc697b` on both ends. It runs official UI modules from the installed DSH in an isolated context. It excludes third-party remote interfaces, remote plugin installation and the native local directory picker. The independent Web App has its own device grants.
 
-Open **Plugins → DSH Connect → Settings → Local access → Connection settings**. **Hosts & devices** in the sidebar uses the same form. Only the local Desktop owner can edit it.
+### Let another device connect to this computer
 
-- **Web app address** controls the site opened by new invites. Leave **Relay address** blank to follow the Web address or pin a separate HTTPS or WSS service. The form shows the resulting WebSocket destination. Check a new Web site yourself before switching. The plugin only checks the address format.
-- **Registration key** always opens empty. A blank field keeps the current key for the same relay. Before changing keys, configure the relay to accept the replacement. The form updates just this computer and leaves the server and `server.json` alone. Renaming, pinning or unpinning the same destination, and changing the key on the same relay can keep a live connection.
-- **A different relay** requires its own key. This includes moving the Web site when the relay follows Web. Close remote pages using the relay before switching, then check both destinations and confirm. Revoke any unused invite or let it expire before changing either destination. Paired devices stay authorized.
-- **Phones** retain the previous relay address. Choose **Create invite**, open the QR link in the same phone browser and confirm the host fingerprint. The current Web client registers a new device. A new Web site cannot read the original site's credentials or cache. Revoke obsolete devices once the new connection works. Keep the previous addresses and key so you can switch back in the same form.
-- **If saving fails**, the previous configuration remains in place. A late failure during the switch triggers reconnection to the previous relay. You can correct the settings even if the original service is offline. Clear `HOST_RELAY` or `DIRECT_ONLY=1` and restart Desktop if either controls the transport.
+1. **On the same trusted LAN**, choose **Hosts → Connect to this computer**, select the private IPv4 network if prompted and enable LAN access. Paste the code into DSH Desktop on a second computer on the same subnet. No relay or Web site is required. Enabling the plugin alone opens no LAN port.
+2. **For a phone or a different network**, the usual setup is **Plugins → DSH Connect → Settings → Relay**. Paste the private setup code from the relay owner, or enter the relay origin and then its registration key. Verify the actual destination before saving. On a provisioned deployment, `node manage.js relay-code | pbcopy` copies the code on macOS. It includes the long-lived registration key. Keep it private and clear the clipboard. Never send it to a phone.
+3. Open **Hosts → Connect to this computer**. On the phone, open a trusted HTTPS Web App, choose **Add host → Scan QR code**, or choose a QR image. Check the fingerprint before confirming. Only a link that opens a specific Web App from the system camera needs a site address. Existing sites and links are supported. Keep Desktop running. You can turn LAN access off here. The plugin tries the available direct routes on connection and recovery, then uses encrypted relay transport when configured.
+
+### Upgrade and change addresses
+
+- Keep `${DSH_HOME:-$HOME/.dsh}/profiles/desktop/.dsh-connect`. An absolute `CONNECT_DIR` takes precedence. To reuse a different original directory, specify it in the Desktop profile’s `.env` and restart. Avoid reinitialization and concurrent use of one host identity.
+- For old Web-only configurations, the plugin reads the original origin as the relay and pins it on the first edit. Editing or clearing Web only affects future invitations. The host identity, device grants and live relay remain intact. Existing phones can keep using their original Web origin. A new origin needs its own pairing. Old shortcuts contain no device credential, so request a fresh invite on first in-app use.
+- For the same relay, leave the replacement key blank to keep the saved key. To change relay, disconnect clients using it, revoke unused invitations and confirm the destination with its key. A failed registration leaves the old configuration intact. Each device needs a new invitation to learn a new address. In the same profile or Web origin, **Update host** keeps an active device grant. A revoked key stays revoked. Keep your previous address and key for rollback.
+- Back up the private directory before downgrading. Versions that require a relay and Web origin cannot open a LAN-only profile. Use a matching backup and a trusted original site.
 
 The following steps are for the original `dsh-connect-0.7.2.tgz` file distributed on GitHub Releases. Choose only one installation method.
 
@@ -61,11 +64,11 @@ The bundled launcher can manage Desktop's reserved profile. A global npm CLI can
 2. **Only for a new host identity**, initialize it once. For an existing relay, supply its private 64-character lowercase hexadecimal registration token in the `RELAY_SECRET` environment using a secure method. Without that token a new registration will not match the existing relay. If you just initialized a Cloudflare deployment with the same private directory, skip this step.
 
    ```sh
-   node "$MANAGE" init https://app.example.org Studio
+   node "$MANAGE" init --relay wss://relay.example.org Studio
    unset RELAY_SECRET
    ```
 
-   Use your actual Web origin. If the relay is separate, run `node "$MANAGE" set relay wss://relay.example.org` with your relay origin. The generated `plugin.yml` is for a separate Web launcher. Desktop uses its own patch.
+   Supply the actual relay origin. Optionally run `node "$MANAGE" set url https://app.example.org` to enable Web invitation links.
 
 3. Merge this single entry into the existing top-level YAML array in `$PROFILE/cordis.patch.yml`. Preserve all other entries. If the array is empty (`[]`), replace that empty array. Keep a single `dsh-connect` entry on upgrades.
 
@@ -75,11 +78,11 @@ The bundled launcher can manage Desktop's reserved profile. A global npm CLI can
          name: dsh-connect
    ```
 
-4. Start Desktop normally. Confirm that it opens your usual workspace. Existing pairings should reconnect at the original HTTPS address. For a new device, use Local access or the CLI below. To check that both surfaces show the same session, compare the session ID in each UI. Keep identifiers private.
+4. Start Desktop normally. Confirm that it opens your usual workspace. Existing pairings should reconnect at the original HTTPS address. For a new device, use **Settings → DSH Connect** or the CLI below. To check that both surfaces show the same session, compare the session ID in each UI. Keep identifiers private.
 
 ## Manage access
 
-Desktop verifies its local owner through the app’s own login. Use **Hosts & devices → Local access** to create or revoke invitations and manage devices. The original file package also supports the following CLI commands without starting another DSH process.
+Desktop verifies the local owner through its own login. In the scoped npm bundle, issue invitations under **Hosts → Connect to this computer** and review or revoke access in **Plugins → DSH Connect → Settings**. The original file package places these controls under **Settings → DSH Connect**. Its CLI works without starting another DSH process.
 
 ```sh
 node "$MANAGE" list
@@ -88,7 +91,7 @@ node "$MANAGE" revoke invite
 node "$MANAGE" revoke DEVICE_PUBLIC_KEY
 ```
 
-Run only the command you need. The invitation writes `pair.png` and `invite.txt` in `CONNECT_DIR`. Use it once within ten minutes, check the fingerprint and delete both files afterwards. Creating another invitation invalidates the previous one. On iOS, install the clean site first and paste the invitation inside the installed app. Revoking access stops new authenticated use. A previously saved offline copy can remain until the device contacts the host or the display cache expires.
+Use only the commands you need. The CLI writes `invite.txt` and, when the invitation supports a Web client and fits a QR code, `pair.png`. Delete them after use. A new invitation invalidates the previous one. On iOS, install the Home Screen app before pairing inside it. Revocation prevents future access. Cached material on an offline device can remain until it expires.
 
 ## Update or roll back
 

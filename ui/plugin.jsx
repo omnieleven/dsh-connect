@@ -4,7 +4,6 @@ import { useEffect, useState, useSyncExternalStore, useRef } from "react";
 import {
   Button,
   Modal,
-  Tooltip,
   IconChevronDownOutlineRegular,
   IconPlusOutlineRegular,
   IconCopyOutlineRegular,
@@ -12,68 +11,33 @@ import {
   IconRefreshOutlineRegular,
   IconLinkOutlineRegular,
 } from "@deepseek-ai/dsh-client-ui-primitives/client";
-import { createModel, modes, previewModes, readingSizes } from "./model.js";
+import { createModel, previewModes, readingSizes } from "./model.js";
+import { desktopClient } from "../desktop/client.js";
 import { messages } from "./messages.js";
-import { connectionPlan } from "./config.js";
-import "./connect.css";
+import { connectionPlan, parseRelayCode, relayPrefix } from "./config.js";
+import { HostEntry, Device } from "./trigger.jsx";
 export const inject = ["slots", "locale"];
 const useConnect = (api) =>
   useSyncExternalStore(api.subscribe, api.getSnapshot);
 const fp = (key) => key?.slice(0, 16);
 const server = (url) => new URL(url).host;
-function Device({ size = 18 }) {
+function ScanIcon() {
   return (
     <svg
-      aria-hidden="true"
-      width={size}
-      height={size}
+      width="16"
+      height="16"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.65"
-      strokeLinecap="round"
+      strokeWidth="1.75"
       strokeLinejoin="round"
+      aria-hidden="true"
     >
-      <rect x="2.5" y="4" width="19" height="13.5" rx="2.4" />
-      <path d="M12 17.5V21M8 21h8M3 14h18" />
+      <rect x="3" y="3" width="6.5" height="6.5" rx="1" />
+      <rect x="14.5" y="3" width="6.5" height="6.5" rx="1" />
+      <rect x="3" y="14.5" width="6.5" height="6.5" rx="1" />
+      <path d="M14 13v4h3v4m0-8h4v4m-1 4h2m-9 0h1" />
     </svg>
-  );
-}
-function HostEntry({ api, wide, hero, t }) {
-  const { current, local, phase, preview } = useConnect(api);
-  const connected = phase === "connected";
-  const title = connected
-    ? t("switchHost", { name: current.name })
-    : local
-      ? t("hostDevices")
-      : t("manageHosts");
-  return (
-    <Tooltip label={title} disabled={!!wide} side={hero ? "top" : "right"}>
-      <button
-        type="button"
-        data-connect-trigger={hero ? "hero" : "sidebar"}
-        aria-label={title}
-        className={
-          "dsc-trigger" + (wide ? " dsc-wide" : "") + (hero ? " dsc-chip" : "")
-        }
-        onClick={api.open}
-      >
-        <span className="dsc-device">
-          <Device size={hero ? 16 : 18} />
-          {connected && <i />}
-        </span>
-        {(wide || hero) && (
-          <span className="dsc-name">
-            {connected || preview
-              ? current.name
-              : local
-                ? t("hostDevices")
-                : t("manageHosts")}
-          </span>
-        )}
-        {(wide || hero) && <IconChevronDownOutlineRegular size={12} />}
-      </button>
-    </Tooltip>
   );
 }
 function Language({ language, t }) {
@@ -214,7 +178,7 @@ function ReadStatus({ api, t }) {
           </button>
         )}
         <button type="button" onClick={api.open}>
-          {t("myHosts")}
+          {t("hosts")}
         </button>
       </div>
     </div>
@@ -256,6 +220,8 @@ function Home({ api, card, language, t }) {
   const { phase, hosts, current, blocked, message, retry } = state;
   const busy = phase === "dialing" || phase === "loading";
   const has = hosts.length > 0;
+  const picking = !busy && !retry;
+  const action = t(has ? "chooseHost" : "addHost");
   return (
     <section
       className="dsc-entry"
@@ -263,22 +229,26 @@ function Home({ api, card, language, t }) {
       aria-label={t("connection")}
     >
       <div className="dsc-home-row">
-        <button
-          id="dsc-start"
-          aria-haspopup="dialog"
-          onClick={api.open}
-          disabled={blocked || busy}
-        >
-          <Device size={16} />
-          <span>
-            {busy ? current.name : has ? t("chooseHost") : t("addHost")}
-          </span>
-          {!busy && <IconChevronDownOutlineRegular size={12} />}
-        </button>
+        {!picking && (
+          <button
+            type="button"
+            id="dsc-start"
+            aria-haspopup="dialog"
+            onClick={api.open}
+            disabled={blocked || busy}
+          >
+            <Device size={16} />
+            <span>{busy ? current.name : action}</span>
+            {!busy && <IconChevronDownOutlineRegular size={12} />}
+          </button>
+        )}
         <Language language={language} t={t} />
       </div>
       <button
         type="button"
+        id={picking ? "dsc-start" : undefined}
+        aria-label={picking ? action : undefined}
+        aria-haspopup={picking ? "dialog" : undefined}
         className={card + " dsc-empty"}
         disabled={blocked}
         onClick={
@@ -297,15 +267,14 @@ function Home({ api, card, language, t }) {
               <IconRefreshOutlineRegular size={16} />
               {t("retry", { name: retry.name })}
             </>
-          ) : has ? (
-            <>
-              <Device size={16} />
-              {t("myHosts")}
-            </>
           ) : (
             <>
-              <IconLinkOutlineRegular size={16} />
-              {t("useInvite")}
+              {has ? (
+                <Device size={16} />
+              ) : (
+                <IconLinkOutlineRegular size={16} />
+              )}
+              {action}
             </>
           )}
         </span>
@@ -315,15 +284,10 @@ function Home({ api, card, language, t }) {
 }
 function HostList({ api, wide, t }) {
   const { hosts, phase } = useConnect(api);
-  if (!wide) return null;
+  if (!wide || !hosts.length) return null;
   return (
     <div className="dsc-side-list">
-      <div className="dsc-row">
-        <span>{t("myHosts")}</span>
-        <Button size="sm" aria-label={t("manageHosts")} onClick={api.open}>
-          <IconPlusOutlineRegular size={16} />
-        </Button>
-      </div>
+      <div className="dsc-row">{t("pairedHosts")}</div>
       {hosts.map((item) => (
         <button
           key={item.host}
@@ -335,32 +299,104 @@ function HostList({ api, wide, t }) {
           <span className="dsc-name">{item.name}</span>
         </button>
       ))}
-      {!hosts.length && (
-        <button onClick={api.open} className="dsc-trigger dsc-wide">
-          <IconLinkOutlineRegular size={16} />
-          {t("pairHost")}
-        </button>
-      )}
     </div>
   );
 }
-function Selector({ api, state, t }) {
+// Never silently loosen a previously saved direct-only or relay-only
+// policy. New profiles do not have a transport control.
+function SavedPolicy({ state, api, t }) {
+  if (state.mode === "auto") return null;
   return (
-    <label className="dsc-row dsc-select">
-      {t("mode")}
-      <select
+    <div className="dsc-row">
+      <small>{t("mode." + state.mode)}</small>
+      <Button
+        size="sm"
         disabled={state.blocked}
-        aria-label={t("mode")}
-        value={state.mode}
-        onChange={(e) => api.mode(e.target.value)}
+        onClick={() => api.mode("auto")}
       >
-        {modes.map((id) => (
-          <option key={id} value={id}>
-            {t("mode." + id)}
-          </option>
-        ))}
-      </select>
-    </label>
+        {t("resetRoute")}
+      </Button>
+    </div>
+  );
+}
+function ScanInvite({ api, inspect, t, disabled }) {
+  const [reading, setReading] = useState(false);
+  const [error, setError] = useState("");
+  const task = useRef();
+  const camera = useRef();
+  const file = useRef();
+  useEffect(() => () => task.current?.abort(), []);
+  function stop() {
+    task.current?.abort();
+    task.current = null;
+    setReading(false);
+  }
+  async function scan(image) {
+    stop();
+    const run = (task.current = new AbortController());
+    setError("");
+    setReading(!image);
+    try {
+      const code = await (image
+        ? api.scanImage(image)
+        : api.scanCamera(camera.current, run.signal));
+      if (!run.signal.aborted) {
+        stop();
+        inspect(code);
+      }
+    } catch {
+      if (!run.signal.aborted) {
+        stop();
+        setError(image ? "imageFailed" : "cameraFailed");
+      }
+    }
+  }
+  return (
+    <div className="dsc-scanner">
+      <video
+        playsInline
+        muted
+        ref={camera}
+        hidden={!reading}
+        aria-label={t("scan")}
+      />
+      <div className="dsc-row">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => (reading ? stop() : scan())}
+          icon={!reading ? <ScanIcon /> : undefined}
+        >
+          {t(reading ? "stopScan" : "scan")}
+        </Button>
+        <input
+          hidden
+          ref={file}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/heic,image/heif"
+          aria-label={t("openQr")}
+          onChange={(e) => {
+            const image = e.target.files?.[0];
+            e.target.value = "";
+            if (image) scan(image);
+          }}
+        />
+        <Button
+          type="button"
+          size="sm"
+          disabled={disabled}
+          onClick={() => {
+            stop();
+            file.current.click();
+          }}
+        >
+          {t("openQr")}
+        </Button>
+      </div>
+      {error && <small role="alert">{t(error)}</small>}
+    </div>
   );
 }
 function InstallHint({ state, t }) {
@@ -438,7 +474,7 @@ function OnReopen({ value, onChange, t }) {
     </>
   );
 }
-function Review({ state, api, origin, t }) {
+function Review({ state, api, t }) {
   const { review } = state;
   // Do not change an existing pairing's policy or save an unconfirmed choice.
   const [nextMode, setNextMode] = useState();
@@ -454,8 +490,18 @@ function Review({ state, api, origin, t }) {
         <dd>
           <code>{fp(review.host)}</code>
         </dd>
-        <dt>{t("relay")}</dt>
-        <dd>{server(review.relay)}</dd>
+        {review.lan && (
+          <>
+            <dt>{t("lan")}</dt>
+            <dd>{review.lan.address}</dd>
+          </>
+        )}
+        {review.relay && (
+          <>
+            <dt>{t("relay")}</dt>
+            <dd>{server(review.relay)}</dd>
+          </>
+        )}
         {review.direct && (
           <>
             <dt>{t("direct")}</dt>
@@ -465,13 +511,14 @@ function Review({ state, api, origin, t }) {
       </dl>
       <p>
         {t("verifyHost")}
+        {review.renew && <> {t("updatePaths")}</>}
         {state.current && <> {t("switchWarning")}</>}
       </p>
       {state.message === "saveMode" && (
         <small role="alert">{t("saveMode")}</small>
       )}
       <InstallHint state={state} t={t} />
-      <Selector api={api} state={state} t={t} />
+      <SavedPolicy api={api} state={state} t={t} />
       {first && (
         <OnReopen
           value={nextMode ?? state.previewMode}
@@ -487,47 +534,83 @@ function Review({ state, api, origin, t }) {
         <Button
           variant="primary"
           id="dsc-confirm"
-          disabled={state.blocked || (state.local && !origin)}
+          disabled={state.blocked}
           onClick={() => {
             if (first && nextMode) {
               api.previewMode(nextMode);
               if (api.getSnapshot().previewMode !== nextMode) return;
             }
-            api.accept(origin);
+            api.accept();
           }}
         >
-          {state.local ? t("continueWeb") : t("pair")}
+          {t(review.renew ? "updateHost" : "pair")}
         </Button>
       </div>
     </div>
   );
 }
-function Hosts({ api, state, origin, t }) {
+function privateSetup(value) {
+  return value.includes(relayPrefix) || /^[a-f0-9]{64}$/i.test(value.trim());
+}
+function Hosts({ api, state, pair, setAdding, share, t }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
-  const [adding, setAdding] = useState(false);
   const [action, setAction] = useState(null);
-  const pair = adding || !state.hosts.length;
-  function submit(e) {
-    e.preventDefault();
+  function inspect(code) {
     try {
-      api.inspect(text);
+      api.inspect(code);
+      setAdding(false);
       setText("");
       setError("");
-    } catch {
-      setError("invalidLink");
+    } catch (e) {
+      setError(
+        e.message === "desktopOnly"
+          ? "desktopOnly"
+          : code.trim().startsWith(relayPrefix)
+            ? "privateCodeError"
+            : "invalidLink",
+      );
     }
   }
-  if (state.review)
-    return <Review state={state} api={api} origin={origin} t={t} />;
+  const shareButton = share && (
+    <Button
+      type="button"
+      className="dsc-share"
+      variant="outline"
+      icon={<ScanIcon />}
+      onClick={share}
+    >
+      {t("connectHere")}
+    </Button>
+  );
+  const localRow = state.local && (
+    <div className="dsc-item" data-active={!state.current}>
+      <button
+        type="button"
+        className="dsc-choose"
+        data-connect-local=""
+        aria-current={!state.current || undefined}
+        disabled={!state.current}
+        onClick={api.stop}
+      >
+        <Device />
+        <span>
+          <strong>{t("localComputer")}</strong>
+          <small>{!state.current ? t("inUse") : t("returnLocal")}</small>
+        </span>
+        {!state.current && !share && <IconCheckOutlineRegular size={16} />}
+      </button>
+      {shareButton}
+    </div>
+  );
+  const firstDesktop = !!share && !state.hosts.length;
+  if (state.review) return <Review state={state} api={api} t={t} />;
   const selected = state.hosts.find((item) => item.host === action?.id);
   if (selected) {
     const { kind } = action;
     const prompt =
       kind === "remove"
-        ? state.local
-          ? t("removeShortcut")
-          : t("removeHint")
+        ? t("removeHint")
         : kind === "switch"
           ? t("switchHint")
           : t("disconnectHint");
@@ -542,7 +625,7 @@ function Hosts({ api, state, origin, t }) {
             onClick={() => {
               setAction(null);
               if (kind === "remove") api.forget(selected.host);
-              if (kind === "switch") api.choose(selected.host, origin);
+              if (kind === "switch") api.choose(selected.host);
               if (kind === "disconnect") api.stop();
             }}
           >
@@ -559,8 +642,7 @@ function Hosts({ api, state, origin, t }) {
   return (
     <div className="dsc-stack">
       {state.message &&
-        state.message !== "networkLost" &&
-        !state.local &&
+        (state.desktop || state.message !== "networkLost") &&
         (state.phase === "idle" ||
           ["saveRecord", "saveMode", "savePreview", "unreadable"].includes(
             state.message,
@@ -576,6 +658,7 @@ function Hosts({ api, state, origin, t }) {
       {!pair && (
         <>
           <div className="dsc-list">
+            {localRow}
             {state.hosts.map((item) => {
               const active = online && item.host === state.current.host;
               return (
@@ -583,11 +666,12 @@ function Hosts({ api, state, origin, t }) {
                   <button
                     type="button"
                     className="dsc-choose"
-                    disabled={active || (state.local && !origin)}
+                    aria-current={active || undefined}
+                    disabled={active}
                     onClick={() =>
                       online
                         ? setAction({ kind: "switch", id: item.host })
-                        : api.choose(item.host, origin)
+                        : api.choose(item.host)
                     }
                   >
                     <Device />
@@ -602,58 +686,92 @@ function Hosts({ api, state, origin, t }) {
                                   : "restoring",
                               )
                             : t("encrypted", { route: t(state.route) })
-                          : server(item.relay) +
-                            " · " +
-                            fp(item.host).slice(0, 8)}
+                          : t("savedHost", { id: fp(item.host).slice(0, 8) })}
                       </small>
                     </span>
+                    {active && state.desktop && (
+                      <IconCheckOutlineRegular size={16} />
+                    )}
                   </button>
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      setAction({
-                        id: item.host,
-                        kind: active ? "disconnect" : "remove",
-                      })
-                    }
-                  >
-                    {active ? t("disconnect") : t("remove")}
-                  </Button>
+                  {(!active || !state.desktop) && (
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        setAction({
+                          id: item.host,
+                          kind: active ? "disconnect" : "remove",
+                        })
+                      }
+                    >
+                      {active ? t("disconnect") : t("remove")}
+                    </Button>
+                  )}
                 </div>
               );
             })}
           </div>
-          <Button
-            className="dsc-add"
-            variant="outline"
-            icon={<IconPlusOutlineRegular size={16} />}
-            onClick={() => setAdding(true)}
-          >
-            {t("addHost")}
-          </Button>
+          <div className="dsc-host-actions">
+            <Button
+              className="dsc-add"
+              variant="outline"
+              icon={<IconPlusOutlineRegular size={16} />}
+              onClick={() => setAdding(true)}
+            >
+              {t("addHost")}
+            </Button>
+          </div>
         </>
       )}
+      {firstDesktop && localRow}
       {pair && (
-        <form className="dsc-stack" onSubmit={submit}>
-          <p>{t("pairHelp")}</p>
+        <form
+          className="dsc-stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            inspect(text);
+          }}
+        >
+          {firstDesktop ? (
+            <strong>{t("addHost")}</strong>
+          ) : (
+            <p>{t("pairHelp")}</p>
+          )}
+          {!state.local && api.scanCamera && (
+            <ScanInvite
+              api={api}
+              inspect={inspect}
+              disabled={state.blocked}
+              t={t}
+            />
+          )}
           <InstallHint state={state} t={t} />
           <textarea
             data-modal-autofocus=""
+            autoFocus={state.hosts.length > 0}
             autoComplete="off"
             aria-label={t("inviteLink")}
             rows={3}
             spellCheck={false}
             maxLength={6000}
             value={text}
-            onChange={(e) => {
-              setError("");
-              setText(e.target.value);
+            onPaste={(e) => {
+              if (privateSetup(e.clipboardData.getData("text"))) {
+                e.preventDefault();
+                setText("");
+                setError("privateCodeError");
+              }
             }}
-            placeholder={t("invitePlaceholder")}
+            onChange={(e) => {
+              const value = e.target.value;
+              const blocked = privateSetup(value);
+              setError(blocked ? "privateCodeError" : "");
+              setText(blocked ? "" : value);
+            }}
+            placeholder={t(firstDesktop ? "otherCode" : "invitePlaceholder")}
           />
           {error && <small role="alert">{t(error)}</small>}
           <div className="dsc-actions">
-            {adding && (
+            {state.hosts.length > 0 && (
               <Button
                 onClick={() => {
                   setAdding(false);
@@ -675,8 +793,7 @@ function Hosts({ api, state, origin, t }) {
           </div>
         </form>
       )}
-      <Selector api={api} state={state} t={t} />
-      <small>{online ? t("modeNext") : t("hint." + state.mode)}</small>
+      {!pair && <SavedPolicy api={api} state={state} t={t} />}
       {!state.local && !pair && (
         <>
           <ReadingSize api={api} t={t} />
@@ -687,7 +804,6 @@ function Hosts({ api, state, origin, t }) {
           />
         </>
       )}
-      {state.local && <small>{t(state.message || "shortcut")}</small>}
     </div>
   );
 }
@@ -707,51 +823,86 @@ function Activation({ onOpenDetails }) {
   return null;
 }
 
-// All three Desktop entry points share this form. A secret exists only in
-// the uncontrolled password input and the request to the local owner route.
+// Keep the long-lived registration credential out of URLs, controlled
+// inputs, browser storage, and the device pairing API.
 function ConnectionSettings({ data, load, busy, t }) {
   const { host, connection } = data;
   const existing = !!host;
   const managed = connection?.managed;
   const secret = useRef(null);
+  const imported = useRef(null);
   const operation = useRef(null);
   const target = useRef(null);
-  const [name, setName] = useState(host?.name || "DSH");
+  const [name, setName] = useState(host?.name || t("defaultComputer"));
   const [url, setUrl] = useState(host?.url || "");
   const [relay, setRelay] = useState(connection?.relay || "");
   const [newKey, setNewKey] = useState(false);
+  const [provisioned, setProvisioned] = useState(false);
   const [review, setReview] = useState(false);
   const [error, setError] = useState(data.error);
   const [notice, setNotice] = useState(data.notice);
-  const fields = { name: name.trim(), url: url.trim(), relay: relay.trim() };
+  const fields = {
+    name: name.trim(),
+    url: url.trim(),
+    relay: relay.trim() || (existing ? null : ""),
+  };
   let plan;
   try {
     plan = connectionPlan(host, fields);
   } catch {}
-  const required = !existing || plan?.relayChanged;
+  const required = !!plan?.relay && (!existing || plan.relayChanged);
   const changed =
     !existing ||
     newKey ||
     fields.name !== host.name ||
     fields.url !== host.url ||
     fields.relay !== connection.relay;
-  const confirm = required || plan?.webChanged || newKey;
+  const confirm = !existing || plan?.relayChanged || plan?.webChanged || newKey;
   const locked = busy || review || managed;
   function clearKey() {
     if (secret.current) secret.current.value = "";
+    imported.current = null;
     setNewKey(false);
+    setProvisioned(false);
   }
   function edit() {
     setError("");
     setNotice("");
   }
-  function address(set, value) {
+  function address(value) {
     edit();
-    if (secret.current?.value) {
+    const raw = value.trim();
+    if (provisioned) setUrl(host?.url || "");
+    if (newKey || secret.current?.value) {
       clearKey();
       setNotice("keyCleared");
     }
-    set(value);
+    if (raw.startsWith(relayPrefix)) {
+      try {
+        const code = parseRelayCode(raw);
+        imported.current = code.token;
+        setRelay(code.relay);
+        setUrl(code.url || host?.url || "");
+        setNewKey(true);
+        setProvisioned(true);
+        setNotice("codeLoaded");
+      } catch {
+        setError("badRelayCode");
+      }
+      return;
+    }
+    // A device code or link has owner authority. Never render it here.
+    if (
+      privateSetup(raw) ||
+      raw.includes("#") ||
+      raw.startsWith("dsh-connect:") ||
+      raw.includes("?") ||
+      raw.includes("@")
+    ) {
+      setError("addressOnly");
+      return;
+    }
+    setRelay(value);
   }
   function cancelPending() {
     if (!operation.current) return;
@@ -766,7 +917,13 @@ function ConnectionSettings({ data, load, busy, t }) {
       },
     }).catch(() => {});
   }
-  useEffect(() => cancelPending, []);
+  useEffect(
+    () => () => {
+      imported.current = null;
+      cancelPending();
+    },
+    [],
+  );
   useEffect(() => {
     if (review && target.current) {
       target.current.focus({ preventScroll: true });
@@ -777,7 +934,7 @@ function ConnectionSettings({ data, load, busy, t }) {
     if (busy) return cancelPending();
     clearKey();
     setReview(false);
-    setName(host?.name || "DSH");
+    setName(host?.name || t("defaultComputer"));
     setUrl(host?.url || "");
     setRelay(connection?.relay || "");
     edit();
@@ -786,7 +943,7 @@ function ConnectionSettings({ data, load, busy, t }) {
     event.preventDefault();
     if (busy || operation.current || managed || !changed) return;
     edit();
-    const token = secret.current.value.trim();
+    const token = imported.current ?? (secret.current?.value || "").trim();
     if (
       !plan ||
       !fields.name ||
@@ -794,6 +951,7 @@ function ConnectionSettings({ data, load, busy, t }) {
       (token && !/^[a-f0-9]{64}$/.test(token))
     ) {
       clearKey();
+      setReview(false);
       return setError(
         !plan
           ? "invalidAddress"
@@ -805,6 +963,7 @@ function ConnectionSettings({ data, load, busy, t }) {
       );
     }
     if (!review && (confirm || token)) {
+      imported.current = token || null;
       setReview(true);
       return;
     }
@@ -827,97 +986,92 @@ function ConnectionSettings({ data, load, busy, t }) {
         }),
       );
       setError(result?.error);
+      if (result?.error) setUrl(host?.url || "");
     } finally {
       operation.current = null;
     }
   }
+  const keyField = !managed && !!plan?.relay && !provisioned && (
+    <label>
+      {t(required ? "setupToken" : "changeToken")}
+      <input
+        ref={secret}
+        type="password"
+        aria-label={t(required ? "setupToken" : "changeToken")}
+        autoComplete="new-password"
+        spellCheck={false}
+        required={required}
+        maxLength={128}
+        placeholder={t(required ? "tokenHint" : "keepKey")}
+        onChange={(e) => {
+          edit();
+          setNewKey(!!e.target.value);
+        }}
+        disabled={locked}
+      />
+      <small>
+        {t(
+          !existing
+            ? "privateToken"
+            : required
+              ? "newKeyRequired"
+              : "existingKey",
+        )}
+      </small>
+    </label>
+  );
   return (
     <form
       className="dsc-stack dsc-setup"
       data-connect-setup={existing ? undefined : "desktop"}
       data-connect-connection={existing ? "desktop" : undefined}
-      onSubmit={(event) => (review ? event.preventDefault() : save(event))}
+      onSubmit={(e) => (review ? e.preventDefault() : save(e))}
       autoComplete="off"
       aria-busy={busy}
     >
       <div>
-        <strong>{t(existing ? "connectionSettings" : "setupTitle")}</strong>
-        {!existing && (
-          <p>
-            {t("setupIntro")}{" "}
+        <div className="dsc-row">
+          <strong>{t("setupTitle")}</strong>
+          {npmPackage.startsWith("@") && (
             <a
               href={"https://github.com/" + npmPackage.slice(1) + "#readme"}
               target="_blank"
               rel="noreferrer"
             >
-              {t("deployGuide")} ↗︎
+              {t("deployGuide")} ↗
             </a>
-          </p>
-        )}
+          )}
+        </div>
+        <p>{t("setupIntro")}</p>
       </div>
-      <div className="dsc-fields">
-        <label>
-          {t("setupName")}
-          <input
-            required
-            maxLength={100}
-            value={name}
-            disabled={locked}
-            onChange={(e) => {
-              edit();
-              setName(e.target.value);
-            }}
-          />
-        </label>
-        <label>
-          {t("setupUrl")}
-          <input
-            type="url"
-            inputMode="url"
-            required
-            maxLength={1024}
-            spellCheck={false}
-            autoCapitalize="none"
-            placeholder="https://app.example.org"
-            value={url}
-            disabled={locked}
-            onChange={(e) => address(setUrl, e.target.value)}
-          />
-        </label>
-        <label>
-          {t("setupRelay")}
-          <input
-            type="url"
-            inputMode="url"
-            maxLength={1024}
-            spellCheck={false}
-            autoCapitalize="none"
-            placeholder={t("sameSite")}
-            value={relay}
-            disabled={locked}
-            onChange={(e) => address(setRelay, e.target.value)}
-          />
-        </label>
-        {!managed && (
-          <label>
-            {t(required ? "setupToken" : "changeToken")}
-            <input
-              ref={secret}
-              type="password"
-              autoComplete="new-password"
-              spellCheck={false}
-              required={required}
-              maxLength={128}
-              placeholder={t(required ? "tokenHint" : "keepKey")}
-              onChange={(e) => {
-                edit();
-                setNewKey(!!e.target.value);
-              }}
-              disabled={locked}
-            />
-          </label>
-        )}
-      </div>
+      <label>
+        <input
+          type="url"
+          inputMode="url"
+          maxLength={5100}
+          aria-label={t("setupRelay")}
+          spellCheck={false}
+          autoCapitalize="none"
+          autoComplete="off"
+          required={!existing}
+          placeholder={t("relayPlaceholder")}
+          value={relay}
+          disabled={locked}
+          onPaste={(e) => {
+            const text = e.clipboardData.getData("text").trim();
+            if (
+              privateSetup(text) ||
+              text.startsWith("dsh-connect:") ||
+              /[?#@]/.test(text)
+            ) {
+              e.preventDefault();
+              address(text);
+            }
+          }}
+          onChange={(e) => address(e.target.value)}
+        />
+      </label>
+      {required && keyField}
       {managed ? (
         <small>{t("managedRelay")}</small>
       ) : (
@@ -933,52 +1087,89 @@ function ConnectionSettings({ data, load, busy, t }) {
             >
               <strong>{t("reviewConnection")}</strong>
               <dl className="dsc-facts">
-                <dt>{t("setupUrl")}</dt>
+                <dt>{t("setupName")}</dt>
                 <dd>
-                  <bdi>{plan.url}</bdi>
+                  <bdi>{fields.name}</bdi>
                 </dd>
                 <dt>{t("relayTarget")}</dt>
                 <dd>
-                  <bdi>{plan.target}</bdi>
+                  <bdi>{plan.target || t("off")}</bdi>
                 </dd>
+                {plan.url && (
+                  <>
+                    <dt>{t("webTarget")}</dt>
+                    <dd>
+                      <bdi>{plan.url}</bdi>
+                    </dd>
+                  </>
+                )}
               </dl>
+              {plan.url && (!existing || plan.webChanged) && (
+                <p>{t("trustWeb")}</p>
+              )}
               {plan.webChanged && <p>{t("webChange")}</p>}
-              {plan.relayChanged && <p>{t("relayChange")}</p>}
-              {existing && !plan.relayChanged && <p>{t("sameRelay")}</p>}
+              {plan.relayChanged && (
+                <p>
+                  {t(
+                    plan.relay
+                      ? host.relay
+                        ? "relayChange"
+                        : "relayAdded"
+                      : "removeRelay",
+                  )}
+                </p>
+              )}
               {newKey && <p>{t("privateToken")}</p>}
             </div>
           ) : (
-            <div>
-              {plan && (
-                <small data-connect-target="">
-                  {t(plan.relay ? "relayTarget" : "followWeb")} ·{" "}
-                  <bdi>{plan.target}</bdi>
-                </small>
-              )}
-              <small>
-                {t(
-                  !existing
-                    ? "privateToken"
-                    : required
-                      ? "newKeyRequired"
-                      : "existingKey",
+            <details className="dsc-options">
+              <summary>{t("moreSettings")}</summary>
+              <div className="dsc-stack">
+                <label>
+                  {t("setupName")}
+                  <input
+                    maxLength={100}
+                    value={name}
+                    disabled={locked}
+                    onChange={(e) => {
+                      edit();
+                      setName(e.target.value);
+                    }}
+                  />
+                </label>
+                {!required && keyField}
+                {host?.url && !provisioned && (
+                  <label>
+                    {t("setupUrl")}
+                    <input
+                      type="url"
+                      inputMode="url"
+                      maxLength={1024}
+                      spellCheck={false}
+                      autoCapitalize="none"
+                      aria-label={t("setupUrl")}
+                      value={url}
+                      disabled={locked}
+                      onChange={(e) => {
+                        edit();
+                        setUrl(e.target.value);
+                      }}
+                    />
+                    <small>{t("webHint")}</small>
+                  </label>
                 )}
-              </small>
-            </div>
+                {!existing && <small>{t("existingHost")}</small>}
+              </div>
+            </details>
           )}
           {error && <p role="alert">{t(error)}</p>}
           <div className="dsc-row">
             {notice && <small role="status">{t(notice)}</small>}
-            {!existing && !review && !busy && (
-              <details>
-                <summary>{t("reuseHost")}</summary>
-                <small>{t("existingHost")}</small>
-              </details>
-            )}
             {((existing && changed) ||
               review ||
               operation.current ||
-              error) && (
+              error ||
+              provisioned) && (
               <Button type="button" variant="outline" onClick={reset}>
                 {t("cancel")}
               </Button>
@@ -998,7 +1189,7 @@ function ConnectionSettings({ data, load, busy, t }) {
                 key="edit"
                 type="submit"
                 variant={existing && !changed ? "outline" : "primary"}
-                disabled={!changed || busy}
+                disabled={!changed || busy || (!existing && !fields.relay)}
               >
                 {t(
                   operation.current
@@ -1015,75 +1206,160 @@ function ConnectionSettings({ data, load, busy, t }) {
     </form>
   );
 }
-function Owner({ data, load, busy, t }) {
-  const [copied, setCopied] = useState(false);
-  const [revoke, setRevoke] = useState("");
-  if (!data) return busy ? <p role="status">{t("loadingHost")}</p> : null;
-  if (data.setup && (data.setup !== "newHost" || !desktop()))
-    return (
-      <div className="dsc-stack" data-connect-setup="manual">
-        <strong>{t("setupTitle")}</strong>
-        <p role="status">
-          {t(data.setup === "newHost" ? "setupCLI" : data.setup)}
-        </p>
-        <small>{t("existingHost")}</small>
-      </div>
+// This action belongs to the local owner. A paired host cannot make
+// the computer start a listener or create a new local invitation.
+function LocalAccess({ data, load, busy, t }) {
+  const local = data.local;
+  const [address, setAddress] = useState(local?.interfaces?.[0]?.address || "");
+  const [confirm, setConfirm] = useState(false);
+  if (!local || (local.managed && !local.enabled)) return null;
+  const { enabled, active, interfaces } = local;
+  const ready = !!(data.host?.relay || data.host?.direct);
+  const first = !ready && !enabled;
+  const changing = confirm || first;
+  async function change(turnOn) {
+    if (busy) return;
+    const value = turnOn ? address : null;
+    const out = await load(
+      {
+        [data.host ? "x-connect-update" : "x-connect-setup"]: "1",
+        "x-connect-operation": crypto.randomUUID(),
+        "content-type": "application/json",
+      },
+      false,
+      JSON.stringify({
+        ...(data.host
+          ? {
+              revision: local.revision,
+              expectedInvite: data.pending?.id ?? null,
+            }
+          : { name: t("defaultComputer") }),
+        lanAddress: value,
+        confirmLan: value,
+      }),
     );
-  const settings = (data.setup || (desktop() && data.connection)) && (
-    <ConnectionSettings
-      key={data.connection?.revision || "new"}
-      data={data}
-      load={load}
-      busy={busy}
-      t={t}
-    />
-  );
-  if (data.setup) return settings;
-  const { invite, pending, host, online, devices } = data;
+    if (!out || out.error) return;
+    setConfirm(false);
+    if (turnOn) await load({ "x-issue-invite": "new" });
+  }
+  if (!enabled && !interfaces.length)
+    return first ? <small>{t("noLan")}</small> : null;
   return (
-    <div className="dsc-stack">
-      <div className="dsc-identity">
-        <Device size={22} />
-        <strong>{host.name}</strong>
-      </div>
-      <dl className="dsc-facts">
-        <dt>{t("fingerprint")}</dt>
-        <dd>
-          <code>{fp(host.publicKey)}</code>
-        </dd>
-        <dt>{t(online ? "online" : "offline")}</dt>
-        <dd>
-          {data.connection?.managed
-            ? t("environmentRelay")
-            : server(host.relay)}
-        </dd>
-      </dl>
+    <div className={"dsc-lan dsc-stack" + (first ? " dsc-first-lan" : "")}>
       <div className="dsc-row">
-        <Button
-          variant="primary"
-          disabled={busy}
-          onClick={() => {
-            setCopied(false);
-            load({ "x-issue-invite": "1" });
-          }}
-        >
-          {pending ? t("regenerate") : t("generate")}
-        </Button>
-        <a href={host.url} rel="noreferrer" target="_blank">
-          {t("openWeb")} ↗
-        </a>
+        <strong>{t("lan")}</strong>
+        {!changing && (
+          <Button size="sm" disabled={busy} onClick={() => setConfirm(true)}>
+            {t(enabled ? "disableLan" : "enableLan")}
+          </Button>
+        )}
       </div>
-      {settings && !pending && Object.keys(devices).length > 0 && (
-        <details className="dsc-phone-help" open={data.moved || undefined}>
-          <summary>{t("updatePhone")}</summary>
-          <small>{t("pairAfterMove")}</small>
-        </details>
+      {active && <small>{t("lanOn", { address: active.address })}</small>}
+      {enabled && !active && <small role="alert">{t("lanUnavailable")}</small>}
+      {changing && (
+        <>
+          {!enabled && interfaces.length > 1 && (
+            <label className="dsc-row">
+              {t("interface")}
+              <select
+                disabled={busy}
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+              >
+                {interfaces.map((i) => (
+                  <option value={i.address} key={i.address}>
+                    {i.name} · {i.address}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <p>{t(enabled ? "lanStop" : "lanConsent", { address })}</p>
+          {data.pending && <small>{t("lanInviteChange")}</small>}
+          <div className="dsc-actions">
+            {!first && (
+              <Button disabled={busy} onClick={() => setConfirm(false)}>
+                {t("cancel")}
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              disabled={busy || (!enabled && !address)}
+              onClick={() => change(!enabled)}
+            >
+              {t(enabled ? "confirmLanOff" : "confirmLanOn")}
+            </Button>
+          </div>
+        </>
       )}
+    </div>
+  );
+}
+function Invitation({ data, busy, load, t }) {
+  const { invite, pending, host } = data;
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      {host && (
+        <div className="dsc-row dsc-host-heading">
+          <div className="dsc-identity">
+            <Device size={20} />
+            <strong>{host.name}</strong>
+          </div>
+          {(!invite || !data.local) && (
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => {
+                setCopied(false);
+                load({ "x-issue-invite": "1" });
+              }}
+            >
+              {t(pending ? "regenerate" : "generate")}
+            </Button>
+          )}
+        </div>
+      )}
+      {host && (
+        <dl className="dsc-facts">
+          <dt>{t("fingerprint")}</dt>
+          <dd>
+            <code>{fp(host.publicKey)}</code>
+          </dd>
+        </dl>
+      )}
+      {host?.relay && !data.online && <small>{t("offline")}</small>}
       {pending && (
         <div className="dsc-qr">
           {invite && (
             <>
-              <img src={invite.png} alt={t("qr")} />
+              {invite.png && (
+                <img
+                  src={invite.png}
+                  alt={t("qr")}
+                  onLoad={({ currentTarget: image }) => {
+                    image.width = Math.round(image.naturalWidth / 2);
+                  }}
+                />
+              )}
+              <small>
+                {t(
+                  !invite.png
+                    ? "pasteCode"
+                    : invite.link.startsWith("dsh-connect:")
+                      ? "scanHelp"
+                      : "webQrHelp",
+                )}
+              </small>
+              {copied === "failed" && (
+                <textarea
+                  aria-label={t("inviteLink")}
+                  readOnly
+                  rows={2}
+                  value={invite.link}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              )}
               <Button
                 size="sm"
                 variant="outline"
@@ -1107,7 +1383,11 @@ function Owner({ data, load, busy, t }) {
                   ? t("copied")
                   : copied
                     ? t("copyFailed")
-                    : t("copy")}
+                    : t(
+                        invite.link.startsWith("dsh-connect:")
+                          ? "copyCode"
+                          : "copy",
+                      )}
               </Button>
             </>
           )}
@@ -1127,63 +1407,172 @@ function Owner({ data, load, busy, t }) {
           </Button>
         </div>
       )}
-      {settings}
-      <div className="dsc-row">
-        <strong>{t("authorized")}</strong>
-        <Button
-          size="sm"
-          disabled={busy}
-          aria-label={t("refresh")}
-          onClick={() => load()}
-        >
-          <IconRefreshOutlineRegular size={16} />
-        </Button>
+    </>
+  );
+}
+function Owner({ data, load, busy, pairing, onBack, t }) {
+  const [revoke, setRevoke] = useState("");
+  if (!data) return busy ? <p role="status">{t("loadingHost")}</p> : null;
+  if (data.setup && (data.setup !== "newHost" || !desktop()))
+    return (
+      <div className="dsc-stack" data-connect-setup="manual">
+        <strong>{t("setupTitle")}</strong>
+        <p role="status">
+          {t(data.setup === "newHost" ? "setupCLI" : data.setup)}
+        </p>
+        <small>{t("existingHost")}</small>
       </div>
-      {!Object.keys(devices).length && <small>{t("noDevices")}</small>}
-      {Object.entries(devices).map(([id, d]) => (
-        <div key={id} className="dsc-item">
-          {revoke === id ? (
-            <>
-              <span>{t("revokePrompt", { name: d.name })}</span>
-              <Button size="sm" onClick={() => setRevoke("")}>
-                {t("cancel")}
-              </Button>
+    );
+  if (pairing) {
+    const routable = !!(
+      data.host?.relay ||
+      data.host?.direct ||
+      data.local?.active
+    );
+    return (
+      <div className="dsc-stack">
+        {data.error && data.error !== "noRoute" && (
+          <p role="alert">{t(data.error)}</p>
+        )}
+        {data.paired && (
+          <p role="status" className="dsc-success">
+            {t("paired")}
+          </p>
+        )}
+        {routable && (
+          <Invitation
+            data={data}
+            busy={busy}
+            t={t}
+            load={load}
+            key={data.invite?.id || "none"}
+          />
+        )}
+        <LocalAccess data={data} load={load} busy={busy} t={t} />
+        {!data.host?.direct && !data.host?.relay && (
+          <p className="dsc-pair-tip">{t("mobileSetup")}</p>
+        )}
+        <div className="dsc-actions">
+          <Button onClick={onBack}>{t("back")}</Button>
+        </div>
+      </div>
+    );
+  }
+  const settings = (data.setup || (desktop() && data.connection)) && (
+    <ConnectionSettings
+      key={data.connection?.revision || "new"}
+      data={data}
+      load={load}
+      busy={busy}
+      t={t}
+    />
+  );
+  if (data.setup) return settings;
+  const { host, devices, online } = data;
+  const native = desktop() && npmPackage.startsWith("@") && data.connection;
+  return (
+    <div className="dsc-stack">
+      {native ? (
+        <div className="dsc-owner-summary">
+          <div className="dsc-row dsc-host-heading">
+            <div className="dsc-identity">
+              <Device size={20} />
+              <strong>{host.name}</strong>
+            </div>
+            <small
+              className={online || data.connection.lan ? "dsc-success" : ""}
+            >
+              {t(
+                host.relay
+                  ? online
+                    ? "online"
+                    : "offline"
+                  : data.connection.lan
+                    ? "lan"
+                    : "noRelayConfigured",
+              )}
+            </small>
+          </div>
+          <p>{t("whereInvite")}</p>
+          {data.pending && (
+            <div className="dsc-row">
+              <small>
+                {t("activeInvite", {
+                  time: new Date(data.pending.until).toLocaleTimeString(
+                    document.documentElement.lang,
+                  ),
+                })}
+              </small>
               <Button
                 size="sm"
-                onClick={() => {
-                  setRevoke("");
-                  load({ "x-revoke-device": id });
-                }}
+                disabled={busy}
+                onClick={() => load({ "x-revoke-invite": data.pending.id })}
               >
-                {t("confirmRevoke")}
+                {t("revokeInvite")}
               </Button>
-            </>
-          ) : (
-            <>
-              <span>
-                {d.name} · {id.slice(0, 10)}
-                <small>
-                  {new Date(d.since).toLocaleString(
-                    document.documentElement.lang,
-                  )}
-                </small>
-              </span>
-              <Button size="sm" onClick={() => setRevoke(id)}>
-                {t("revoke")}
-              </Button>
-            </>
+            </div>
           )}
         </div>
-      ))}
+      ) : (
+        <Invitation data={data} busy={busy} t={t} load={load} />
+      )}
+      {settings}
+      <section className="dsc-stack dsc-grants">
+        <div className="dsc-row">
+          <strong>{t("authorized")}</strong>
+          <Button
+            size="sm"
+            disabled={busy}
+            aria-label={t("refresh")}
+            onClick={() => load()}
+          >
+            <IconRefreshOutlineRegular size={16} />
+          </Button>
+        </div>
+        {!Object.keys(devices).length && <small>{t("noDevices")}</small>}
+        {Object.entries(devices).map(([id, d]) => (
+          <div key={id} className="dsc-item">
+            {revoke === id ? (
+              <>
+                <span>{t("revokePrompt", { name: d.name })}</span>
+                <Button size="sm" onClick={() => setRevoke("")}>
+                  {t("cancel")}
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setRevoke("");
+                    load({ "x-revoke-device": id });
+                  }}
+                >
+                  {t("confirmRevoke")}
+                </Button>
+              </>
+            ) : (
+              <>
+                <span>
+                  {d.name} · {id.slice(0, 10)}
+                  <small>
+                    {new Date(d.since).toLocaleString(
+                      document.documentElement.lang,
+                    )}
+                  </small>
+                </span>
+                <Button size="sm" onClick={() => setRevoke(id)}>
+                  {t("revoke")}
+                </Button>
+              </>
+            )}
+          </div>
+        ))}
+      </section>
     </div>
   );
 }
-// The sidebar dialog can open on top of Plugins or Settings. Invalidate
-// sibling panels after a mutation, without sharing a secret or an invite QR.
-const localPanels = new Map();
-function Settings({ api, embedded = false, t }) {
-  const state = useConnect(api);
-  const [owner, setOwner] = useState(state.local);
+
+// Each owner has a single inline settings surface. DSH's Plugin Manager
+// provides it for npm installs. Standalone installations use native Settings.
+function Sharing({ embedded = false, pairing = false, onBack, t }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1205,7 +1594,11 @@ function Settings({ api, embedded = false, t }) {
         try {
           const r = await fetch("/__connect", {
             method: "POST",
-            headers: { "x-connect-local": "1", ...headers },
+            headers: {
+              "x-connect-local": "1",
+              ...(pairing && { "x-connect-pair": "1" }),
+              ...headers,
+            },
             body,
             cache: "no-store",
             redirect: "error",
@@ -1230,9 +1623,6 @@ function Settings({ api, embedded = false, t }) {
           if (seq.current !== id) return;
         }
       }
-      if (!result.error && Object.keys(headers).length)
-        for (const [panel, refresh] of localPanels)
-          if (panel !== seq) refresh();
       if (seq.current === id) {
         const move =
           !result.error &&
@@ -1242,7 +1632,14 @@ function Settings({ api, embedded = false, t }) {
           connectionPlan(data.host, result.host);
         setData((before) => ({
           ...result,
-          moved: move && (move.relayChanged || move.webChanged),
+          moved: move?.relayChanged,
+          paired:
+            pairing &&
+            !result.pending &&
+            !!before &&
+            (before.paired ||
+              (before.pending &&
+                result.local?.lastPaired === before.pending.id)),
           notice:
             !result.error &&
             (headers["x-connect-update"] || headers["x-connect-setup"])
@@ -1255,7 +1652,7 @@ function Settings({ api, embedded = false, t }) {
               : undefined),
         }));
       }
-      return result;
+      if (seq.current === id) return result;
     } catch (error) {
       if (seq.current === id) {
         setData(null);
@@ -1268,18 +1665,27 @@ function Settings({ api, embedded = false, t }) {
     }
   }
   useEffect(() => {
-    if (!state.local) return;
-    localPanels.set(seq, () => load({}, true));
-    load();
+    // Only the explicit Connect to this computer action can mint an
+    // invitation. Reopening never replaces one that is still outstanding.
+    const job = setTimeout(
+      () => load(pairing ? { "x-issue-invite": "new" } : {}),
+      0,
+    );
+    function refresh() {
+      load({}, true);
+    }
+    if (!pairing) window.addEventListener("dsh-connect:owner-refresh", refresh);
     return () => {
-      localPanels.delete(seq);
+      clearTimeout(job);
       seq.current++;
+      window.removeEventListener("dsh-connect:owner-refresh", refresh);
+      if (pairing) window.dispatchEvent(new Event("dsh-connect:owner-refresh"));
     };
-  }, [state.local]);
+  }, []);
   useEffect(() => {
-    if (!owner || !data?.host || busy) return;
+    if (!data?.host || busy) return;
     if (!data.pending) {
-      if (data.online) return;
+      if (data.online || !data.host.relay) return;
       const retry = setTimeout(() => load({}, true), 5000);
       return () => clearTimeout(retry);
     }
@@ -1300,58 +1706,128 @@ function Settings({ api, embedded = false, t }) {
       Math.max(0, Math.min(5000, remaining)),
     );
     return () => clearTimeout(timer);
-  }, [data, owner, busy]);
-  useEffect(
-    () => () => {
-      if (embedded && api.getSnapshot().review && !api.getSnapshot().open)
-        api.cancel();
-    },
-    [api, embedded],
-  );
+  }, [data, busy]);
   return (
-    <div className="dsc-settings" data-connect-settings="">
+    <div
+      className="dsc-settings"
+      data-connect-settings={pairing ? "pair-device" : "sharing"}
+    >
       {embedded && <h2>DSH Connect</h2>}
-      {state.local && data?.host && (
-        <div className="dsc-tabs">
-          <button
-            type="button"
-            aria-pressed={!owner}
-            onClick={() => {
-              api.cancel();
-              setOwner(false);
-            }}
-          >
-            {t("myHosts")}
-          </button>
-          <button
-            type="button"
-            aria-pressed={owner}
-            onClick={() => {
-              api.cancel();
-              if (!owner) load();
-              setOwner(true);
-            }}
-          >
-            {t("localAccess")}
-          </button>
-        </div>
-      )}
-      {error && (
+      {error ? (
         <div className="dsc-stack">
           <p role="alert">{t(error)}</p>
           <Button onClick={() => load()}>{t("refresh")}</Button>
         </div>
-      )}
-      {owner || data?.setup ? (
-        <Owner data={data} busy={busy} load={load} t={t} />
       ) : (
-        <Hosts api={api} state={state} origin={data?.host?.url} t={t} />
+        <Owner
+          pairing={pairing}
+          onBack={onBack}
+          data={data}
+          busy={busy}
+          load={load}
+          t={t}
+        />
       )}
     </div>
   );
 }
+
+function HostPicker({ api, state, t }) {
+  const [adding, setAdding] = useState(false);
+  const [offering, setOffering] = useState(false);
+  // Only the original owner window may offer this computer. A Web client
+  // or isolated remote plugin cannot open or receive owner configuration.
+  const canOffer =
+    state.local &&
+    state.desktop &&
+    desktop() &&
+    npmPackage.startsWith("@") &&
+    !state.current;
+  const sharing = canOffer && offering && !state.review;
+  const pair = adding || !state.hosts.length;
+  return (
+    <Modal
+      open
+      title={t(
+        sharing
+          ? "connectHere"
+          : state.review
+            ? "confirmHost"
+            : pair && !(canOffer && !state.hosts.length)
+              ? "addHost"
+              : "hosts",
+      )}
+      closeLabel={t("close")}
+      onClose={api.hide}
+      className="dsc-modal"
+      contentClassName="dsc-scroll"
+    >
+      {sharing ? (
+        <Sharing pairing t={t} onBack={() => setOffering(false)} />
+      ) : (
+        <div className="dsc-settings" data-connect-settings="hosts">
+          <Hosts
+            share={canOffer ? () => setOffering(true) : null}
+            api={api}
+            state={state}
+            pair={pair}
+            setAdding={setAdding}
+            t={t}
+          />
+        </div>
+      )}
+    </Modal>
+  );
+}
 function Overlay({ api, t }) {
   const state = useConnect(api);
+  if (state.desktop && !state.open && state.phase === "recovering")
+    return (
+      <Modal
+        open
+        title={state.current.name}
+        closeLabel={t("hosts")}
+        onClose={api.open}
+        className="dsc-modal"
+        contentClassName="dsc-scroll"
+      >
+        <div className="dsc-stack" data-connect-recover="">
+          <span role="status">
+            {t(
+              state.message === "paused" ? "disconnectedDesktop" : "restoring",
+            )}
+          </span>
+          <div className="dsc-actions">
+            <Button onClick={api.open}>{t("hosts")}</Button>
+            {state.message === "paused" && (
+              <Button variant="primary" onClick={api.reconnect}>
+                {t("reconnect")}
+              </Button>
+            )}
+          </div>
+        </div>
+      </Modal>
+    );
+  if (
+    state.desktop &&
+    !state.open &&
+    ["dialing", "loading"].includes(state.phase)
+  )
+    return (
+      <Modal
+        open
+        title={state.current.name}
+        closeLabel={t("close")}
+        onClose={api.stop}
+        className="dsc-modal"
+        contentClassName="dsc-scroll"
+      >
+        <div className="dsc-row">
+          <span role="status">{t(state.message)}</span>
+          <Button onClick={api.stop}>{t("cancel")}</Button>
+        </div>
+      </Modal>
+    );
   if (
     !state.open &&
     (!state.preview || state.preview.warm) &&
@@ -1367,29 +1843,11 @@ function Overlay({ api, t }) {
           </button>
         )}
         <button type="button" onClick={api.open}>
-          {t("myHosts")}
+          {t("hosts")}
         </button>
       </div>
     );
-  if (!state.open) return null;
-  return (
-    <Modal
-      open
-      title={
-        state.review
-          ? t("confirmHost")
-          : state.local
-            ? t("hostDevices")
-            : t("myHosts")
-      }
-      closeLabel={t("close")}
-      onClose={api.hide}
-      className="dsc-modal"
-      contentClassName="dsc-scroll"
-    >
-      <Settings api={api} t={t} />
-    </Modal>
-  );
+  return state.open ? <HostPicker api={api} state={state} t={t} /> : null;
 }
 export function apply(ctx) {
   let api = window.__DSH_CONNECT__;
@@ -1405,9 +1863,18 @@ export function apply(ctx) {
     try {
       storage = window.localStorage;
     } catch {}
-    const local = createModel({ local: true, storage });
-    local.boot();
-    api = local.api;
+    if (
+      __CONNECT_HAS_DESKTOP__ &&
+      (desktop() || window.__DSH_BOOT__?.release?.version === "0.4.0-rc.1")
+    ) {
+      const local = desktopClient(storage, desktop());
+      ctx.effect(() => local.dispose);
+      api = local.api;
+    } else {
+      const local = createModel({ local: true, storage });
+      local.boot();
+      api = local.api;
+    }
   }
   ctx.effect(
     () => ctx.locale.register("dsh-connect", messages),
@@ -1420,26 +1887,26 @@ export function apply(ctx) {
         component,
       ),
     );
-  slot("sidebar.footer.action", HostEntry, { id: "dsh-connect", order: 10 });
-  slot("conversation.hero.options", (props) => <HostEntry {...props} hero />, {
-    id: "dsh-connect",
-    order: 10,
-  });
-  slot("shell.overlay", Overlay, { id: "dsh-connect" });
-  if (npmPackage.startsWith("@")) {
-    slot("plugins.bundle.config", Settings, { key: npmPackage });
-    if (api.getSnapshot().local)
-      slot("plugins.bundle.activation", Activation, { key: npmPackage });
+  const { local, desktop: canSwitch } = api.getSnapshot();
+  if (!local || canSwitch) {
+    slot("sidebar.footer.action", HostEntry, { id: "dsh-connect", order: 10 });
+    slot("shell.overlay", Overlay, { id: "dsh-connect" });
   }
-  slot("settings.section", (props) => <Settings {...props} embedded />, {
-    id: "dsh-connect",
-    label: () => "DSH Connect",
-    order: 26,
-  });
-  slot("settings.section.icon", ({ size }) => <Device size={size} />, {
-    id: "dsh-connect",
-  });
-  if (!api.getSnapshot().local) {
+  if (local) {
+    if (desktop() && npmPackage.startsWith("@")) {
+      slot("plugins.bundle.config", Sharing, { key: npmPackage });
+      slot("plugins.bundle.activation", Activation, { key: npmPackage });
+    } else {
+      slot("settings.section", (props) => <Sharing {...props} embedded />, {
+        id: "dsh-connect",
+        label: () => "DSH Connect",
+        order: 26,
+      });
+      slot("settings.section.icon", ({ size }) => <Device size={size} />, {
+        id: "dsh-connect",
+      });
+    }
+  } else {
     slot("settings.general.item", ReadingSize, {
       id: "dsh-connect-reading",
       order: 10.5,
@@ -1453,7 +1920,7 @@ export function apply(ctx) {
       id: "dsh-connect",
       order: 1,
     });
+    slot("connect.hosts", HostList);
+    slot("connect.home", Home);
   }
-  slot("connect.hosts", HostList);
-  slot("connect.home", Home);
 }

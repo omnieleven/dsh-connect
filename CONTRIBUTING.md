@@ -99,7 +99,7 @@ To retry an existing tag that supports these tests, use **Actions â†’ Release â†
 
 ## Desktop first-run regression
 
-Use an isolated OS account, an empty host and a disposable local relay with test credentials. Enter the absolute path of the scoped npm `.tgz` in **Install a third-party plugin**. Click **Enable now** and check that the plugin page shows **Connect this computer**. Check the same panel in DSH settings and the sidebar. A bad key must leave the host absent. Verify successful registration, QR pairing, revocation, removal of UI and transport on disable, and identity and device preservation after re-enable, restart and upgrade.
+In isolated profiles, install the scoped archive through the official third-party plugin dialog. Check both a clean install and an upgrade from 0.7.1. **Enable now** must expose one sidebar **Hosts** entry and one optional relay input. Opening the picker must not start a LAN listener or mint an invitation. With synthetic data, test two Desktop profiles on the same private subnet, restart the host, add a temporary relay, update the pairing without duplicating the device, then disable LAN and verify recovery. Verify that remote clients cannot offer the local computer. Use `node scripts/e2e.js scripts/route-test.js scripts/desktop-session-test.js` to cover a relay-free Web client with QR and an in-app session over relay only. Verify the native installer and window separately.
 
 `npm test` runs local authorization, concurrent setup, cancellation and file preservation checks in an isolated process. The npm workflow also runs `.github/npm/check-desktop.mjs` against the installed host entry and compiled client registrations under a simulated Desktop origin. Run the separate Desktop interaction check above as well.
 

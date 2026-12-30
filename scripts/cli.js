@@ -24,6 +24,15 @@ export function help() {
     "",
     "node manage.js init [URL] [NAME]       " +
       text("Create a host or refresh its DSH patch", "创建主机或刷新 DSH 补丁"),
+    "node manage.js init --relay URL [NAME] " +
+      text("Share without a Web App address", "仅设置中继，无需 Web App 地址"),
+    "node manage.js init --direct URL [NAME] " +
+      text("Direct WSS only, without a relay", "仅通过 WSS 直连，无需中继"),
+    "node manage.js relay-code              " +
+      text(
+        "Pipe the private relay setup code to a clipboard",
+        "通过管道将中继私有配置码传入剪贴板",
+      ),
     "node manage.js set FIELD VALUE         " +
       text(
         "Update a setting and restart the host to apply",
@@ -31,8 +40,8 @@ export function help() {
       ),
     "node manage.js invite [--no-print]     " +
       text(
-        "Issue a single-use pairing link and QR code",
-        "生成一次性配对链接和二维码",
+        "Issue a one-time invitation and a QR code when supported",
+        "生成一次性邀请，支持网页时附带二维码",
       ),
     "node manage.js list                    " +
       text("List authorized devices as JSON", "以 JSON 列出授权设备"),

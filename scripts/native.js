@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import { shellRelease } from "../web/releases.js";
 import { build } from "esbuild";
 import { bootInjections } from "@deepseek-ai/dsh-client-modules";
@@ -26,11 +27,32 @@ const dshVersion = shellRelease.version;
 // A normal dsh.client registration used by both the native host loader and the
 // static Web client. React and component libraries belong to DSH, never bundle
 // private copies of their runtimes into an extension.
-async function registration(id, entry) {
+async function registration(id, entry, desktop = null) {
   // Each registration has its own build but shares a document. Renaming
   // CSS module identifiers independently would alias unrelated selectors.
   const result = await build({
     entryPoints: [entry],
+    // Only the installed plugin can attach a Desktop carrier. Mark that
+    // optional entry as side-effect free so the resident Web shell never
+    // includes another copy of the transport or its crypto dependencies.
+    plugins: [
+      {
+        name: "optional-desktop-carrier",
+        setup(build) {
+          build.onResolve(
+            { filter: /^\.\.\/desktop\/client\.js$/ },
+            (args) => ({
+              path: path.resolve(args.resolveDir, args.path),
+              sideEffects: false,
+            }),
+          );
+        },
+      },
+    ],
+    define: {
+      __CONNECT_HAS_DESKTOP__: String(!!desktop),
+      __CONNECT_DESKTOP__: JSON.stringify(desktop),
+    },
     bundle: true,
     format: "cjs",
     write: false,
@@ -138,7 +160,7 @@ export async function nativeAssets() {
     throw Error("Verify the DSH client modules release before building");
   const plugin = await registration("dsh-connect", "ui/plugin.jsx");
   fs.mkdirSync("dist", { recursive: true });
-  fs.writeFileSync("dist/plugin-ui.js", plugin);
+
   const offline = await registration("dsh-connect-page", "web/standby.jsx");
   const entries = [],
     sources = [];
@@ -239,16 +261,33 @@ export async function nativeAssets() {
   // The standalone profile uses system fonts. Montserrat is an optional
   // font for host sessions and remains served by the relevant host.
   const base = read(front + style).replace(/@font-face\{[^}]+\}/g, "");
+  const kernel = staticKernel(read(front + main)).replace(
+    /^\/\/# sourceMappingURL=.*$/gm,
+    "",
+  );
+  // Package the official entry, not a deployed Connect site. UI modules
+  // are provided on demand by the user's installed Desktop distribution.
+  const guest = (
+    await build({
+      entryPoints: ["desktop/guest.js"],
+      bundle: true,
+      platform: "browser",
+      minify: true,
+      write: false,
+    })
+  ).outputFiles[0].text;
+  const entry = await registration("dsh-connect-guest", "desktop/entry.jsx");
+  const desktop = gzipSync(
+    JSON.stringify({ queue: prelude, guest, entry, kernel, css: base }),
+  ).toString("base64");
+  fs.writeFileSync(
+    "dist/plugin-ui.js",
+    await registration("dsh-connect", "ui/plugin.jsx", desktop),
+  );
   return {
     ...appAssets(front),
     "/shell.js": [js, shell],
-    "/dsh.js": [
-      js,
-      staticKernel(read(front + main)).replace(
-        /^\/\/# sourceMappingURL=.*$/gm,
-        "",
-      ),
-    ],
+    "/dsh.js": [js, kernel],
     "/dsh.css": ["text/css; charset=utf-8", base],
     "/favicon.svg": ["image/svg+xml", read(front + "favicon.svg")],
     "/favicon-dark.svg": ["image/svg+xml", read(front + "favicon-dark.svg")],

@@ -2,12 +2,14 @@
 
 English · [简体中文](RELEASE.zh-CN.md)
 
-## Desktop setup
+## Desktop connections and optional sharing
 
-- Fixed an npm bundle that could show Running while leaving Desktop without a configuration panel. Choose **Enable now**, then **Plugins → DSH Connect → Settings**. The sidebar and DSH settings use the same panel.
-- New hosts persist only after the relay accepts registration. Issue invitations, inspect devices and revoke access from Desktop. Existing absolute host paths keep working.
-- Open **Local access → Connection settings** to edit the Web address, relay address or registration key. A blank relay follows Web. Changing relays requires entering a key and confirming the destination. Failed edits retain the previous settings.
-- From 0.7.1, upgrade just the [host plugin](DESKTOP.md). Keep your Web deployment, relay, private host directory, site data and pairings.
+- Installing the scoped npm bundle and choosing **Enable now** restores the plugin settings and one **Hosts** entry at the bottom of the sidebar. Use the local row to let other devices connect. Use **Add host** for an incoming invitation.
+- With official DSH 0.4.0-rc.1 (`ffc697b`) on both ends, paste a code or old link in **Add host**. Open the remote workspace inside DSH. Desktop starts on Local, saves session selection per pairing and retries the same host after a transient outage. Save drafts before switching.
+- Relay setup is optional. Paste a private setup code into **Relay** or enter the address and key separately. The receiving device only needs a one-use invitation. The Web App reads QR codes from a camera or image without a Web origin in the invite. A site address is useful for links opened with the system camera.
+- Connect tries authorized Desktop LAN access and configured WSS first. WebRTC signaling and encrypted relay fallback are available with a relay. LAN access is opt-in, requires a trusted IPv4 subnet and is independent of relay registration. Existing direct-only or relay-only restrictions remain until reset.
+- Update saved addresses with a new invitation from the same host. Existing authorized devices keep their key. A revoked key cannot be re-enabled with this update.
+- Keep the original directory, host identity and Web origin while upgrading the [scoped plugin](DESKTOP.md). Existing links and devices remain valid. An old Web client needs the original link format. Update Web to paste a bare code. Legacy Web shortcuts have no Desktop grant.
 
 ## Supported hosts
 
@@ -23,7 +25,7 @@ Switching between the two keeps the same document, React root, sidebar and modul
 ## Session continuity
 
 - A background return probes the existing link. A lost link can reauthenticate in place. The DSH workspace, editor and scroll position stay mounted when the trusted host and graph still match.
-- **My hosts → On reopen → Chats & reading positions** saves text from up to eight visited sessions, sharing 80 messages per host. Reopen into native DSH and select another saved chat from the sidebar. Each session keeps its reading position. A title with a cloud loads its contents once the host is available.
+- **Hosts → On reopen → Chats & reading positions** saves text from up to eight visited sessions, sharing 80 messages per host. Reopen into native DSH and select another saved chat from the sidebar. Each session keeps its reading position. A title with a cloud loads its contents once the host is available.
 - Upgraded peers can reuse an authenticated manifest and transmit only changes to a known opening page. Existing v1 clients and host plugins fall back to complete frames. No relay migration is required.
 
 ## Installed app and reconnect
@@ -42,7 +44,7 @@ Back up the DSH and Connect directories. Use one package variant per profile. Fo
 
 ## Reading size
 
-In the Web app open **My hosts → Reading size on this device** or **Settings → General**. Automatic keeps mobile text at least 16 px and code at least 14 px. Select the host preference or set 14–22 px locally. This follows you across hosts in the same browser storage. An installed app may have different storage from a browser tab.
+In the Web app open **Hosts → Reading size on this device** or **Settings → General**. Automatic keeps mobile text at least 16 px and code at least 14 px. Select the host preference or set 14–22 px locally. This follows you across hosts in the same browser storage. An installed app may have different storage from a browser tab.
 
 ## Installation files
 

@@ -1,10 +1,15 @@
 import { updateDevices } from "./devices.js";
-import { endpoint } from "./ui/config.js";
+import {
+  endpoint,
+  relayAddress,
+  relayPrefix,
+  parseRelayCode,
+} from "./ui/config.js";
 import { createInvite } from "./admin.js";
 import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 import QR from "qrcode";
-import { hostName, newHost, writeNewHost } from "./host-config.js";
+import { hostName, localHost, newHost, writeNewHost } from "./host-config.js";
 import path from "node:path";
 import { text, configDir as dir, report, help } from "./scripts/cli.js";
 
@@ -50,17 +55,27 @@ function createHost() {
       "Incomplete host directory. Restore the missing host.json before continuing.",
       "主机目录不完整。请先恢复缺失的 host.json。",
     );
+  if (arg === "--direct") {
+    writeNewHost(
+      dir,
+      localHost(name(process.argv[5] ?? "DSH"), address(extra, "direct")),
+    );
+    return;
+  }
   const token = process.env.RELAY_SECRET || rand();
   if (!/^[a-f0-9]{64}$/.test(token))
     invalid(
       "RELAY_SECRET must be 64 lowercase hexadecimal characters.",
       "RELAY_SECRET 须为 64 位小写十六进制字符。",
     );
+  const relayOnly = arg === "--relay";
+  const url = relayOnly ? "" : address(arg ?? "http://127.0.0.1:3000", "url");
   writeNewHost(
     dir,
     newHost({
-      name: name(extra ?? "DSH"),
-      url: address(arg ?? "http://127.0.0.1:3000", "url"),
+      name: name((relayOnly ? process.argv[5] : extra) ?? "DSH"),
+      url,
+      relay: relayOnly ? address(extra, "relay") : url,
       token,
     }),
   );
@@ -74,7 +89,23 @@ function update(cfg) {
       "Provide a field and value. See node manage.js --help.",
       "请提供配置项和值。使用 node manage.js --help 查看帮助。",
     );
-  if (!extra && ["relay", "direct", "stun"].includes(arg)) delete cfg[arg];
+  if (arg === "relay" && cfg.relay === null) {
+    const token = process.env.RELAY_SECRET;
+    if (!/^[a-f0-9]{64}$/.test(token || ""))
+      invalid(
+        "Set RELAY_SECRET before enabling a relay.",
+        "开启中继前请设置 RELAY_SECRET。",
+      );
+    cfg.token = token;
+  }
+  if (arg === "direct" && !extra && !relayAddress(cfg) && !cfg.lan)
+    invalid(
+      "Add a relay before removing the only direct route.",
+      "移除唯一直连地址前请先设置中继。",
+    );
+  if (arg !== "relay") cfg.relay = relayAddress(cfg);
+  if (!extra && ["direct", "stun"].includes(arg)) delete cfg[arg];
+  else if (!extra && arg === "url") cfg.url = "";
   else if (arg === "name") cfg.name = name(extra);
   else if (arg === "rtc") {
     if (!["on", "off"].includes(extra))
@@ -107,7 +138,9 @@ function writePatch() {
 async function run() {
   if (!action || ["--help", "help", "-h"].includes(action))
     return console.log(help());
-  if (!["init", "set", "invite", "list", "revoke"].includes(action))
+  if (
+    !["init", "set", "invite", "list", "revoke", "relay-code"].includes(action)
+  )
     throw new UsageError(help());
   if (action === "init" && !fs.existsSync(file)) createHost();
   if (!fs.existsSync(file) || !fs.existsSync(db))
@@ -119,7 +152,30 @@ async function run() {
   if (action === "init" || action === "set") {
     if (action === "set") update(cfg);
     if (!fs.existsSync(patch) || action === "init") writePatch();
-    console.log(cfg.name, cfg.url);
+    console.log(cfg.name, relayAddress(cfg) || cfg.direct || "", cfg.url || "");
+  } else if (action === "relay-code") {
+    // The owner must explicitly pipe this to a private destination. Standard
+    // setup, invitations, deployment logs and command arguments never print it.
+    if (
+      process.stdout.isTTY ||
+      arg ||
+      process.env.DIRECT_ONLY === "1" ||
+      !relayAddress(cfg)
+    )
+      invalid(
+        "Requires a relay. Pipe the private setup code to a clipboard or private file.",
+        "需要已配置的中继。请将私有配置码通过管道传入剪贴板或私有文件。",
+      );
+    const payload = {
+      type: "relay-registration",
+      relay: relayAddress(cfg),
+      token: cfg.token,
+      url: cfg.url || "",
+    };
+    const code =
+      relayPrefix + Buffer.from(JSON.stringify(payload)).toString("base64url");
+    parseRelayCode(code);
+    process.stdout.write(code + "\n");
   } else if (action === "invite") {
     const ttl = Number(process.env.INVITE_SECONDS || 600);
     if (!Number.isSafeInteger(ttl) || ttl < 1 || ttl > 86400)
@@ -128,8 +184,15 @@ async function run() {
         "INVITE_SECONDS 须为 1 到 86400 之间的整数。",
       );
     const { link, until } = createInvite(cfg, db, ttl);
-    const png = await QR.toBuffer(link, { width: 660, margin: 4 });
-    fs.writeFileSync(path.join(dir, "pair.png"), png, { mode: 0o600 });
+    const qr = path.join(dir, "pair.png");
+    const png =
+      !cfg.direct && (cfg.relay === null || process.env.DIRECT_ONLY === "1")
+        ? undefined
+        : await QR.toBuffer(link, { scale: 7, margin: 4 }).catch(
+            () => undefined,
+          );
+    if (png) fs.writeFileSync(qr, png, { mode: 0o600 });
+    else fs.rmSync(qr, { force: true });
     fs.writeFileSync(path.join(dir, "invite.txt"), link + "\n", {
       mode: 0o600,
     });
