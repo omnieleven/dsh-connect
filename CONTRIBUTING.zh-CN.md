@@ -81,18 +81,18 @@ node scripts/check-native.js NPM_A NPM_B NPM_C --mac-arm64 DESKTOP_A --mac-arm64
 
 **Release** 工作流在拉取请求中以只读权限预演构建和浏览器测试。公开发布前会针对实际标签重新执行。构建任务先检查源码，测试 Worker 和自建中继，再打包插件、源码 ZIP、静态 Web ZIP 和 `SHA256SUMS`。两个浏览器任务分别下载这批附件，核对构建任务提供的清单摘要，并将 Web ZIP 中的每个文件与干净构建的结果逐字节比较。
 
-每次测试都在临时目录中创建一份独立的浏览器配置。升级和回退时完全退出浏览器，再用同一份配置启动。浏览器先在回环地址加载已发布的 Web ZIP（WebKit 用 0.7.2，Chromium 用 0.7.0），配对临时主机，导入已有消息的会话，然后在原地址切换到候选 ZIP。macOS 上的 WebKit 模拟主屏幕应用，Linux 上的 Chromium 模拟浏览器标签页，两组测试交换 0.3 与 0.4 主机的顺序。每次点击必须只向当前主机请求一次，打开返回的会话，并收到该主机本地测试模型的首条回复。随后检查刷新、切换主机、保留设备配对，以及回退后读取新旧对话。测试全程保留站点数据。旧版 ZIP 的 SHA-256 已固定。分叉仓库缺少旧版附件时，可以将仓库变量 `BASELINE_REPOSITORY` 设为上游的 `所有者/仓库名`。
+每次测试都在临时目录中创建一份独立的浏览器配置。升级和回退时完全退出浏览器，再用同一份配置启动。浏览器先在回环地址加载已发布的 Web ZIP（WebKit 用 0.7.3，Chromium 用 0.7.0），配对临时主机，导入已有消息的会话，然后在原地址切换到候选 ZIP。macOS 上的 WebKit 模拟主屏幕应用，Linux 上的 Chromium 模拟浏览器标签页，两组测试交换 0.3 与 0.4 主机的顺序。每次点击必须只向当前主机请求一次，打开返回的会话，并收到该主机本地测试模型的首条回复。随后检查刷新、切换主机、保留设备配对，以及回退后读取新旧对话。测试全程保留站点数据。旧版 ZIP 的 SHA-256 已固定。分叉仓库缺少旧版附件时，可以将仓库变量 `BASELINE_REPOSITORY` 设为上游的 `所有者/仓库名`。
 
-如需复现，在对应提交的干净检出目录中，按上文配置 `DSH_BIN` 与 `SECOND_DSH_BIN`，分别从 0.7.2 和 0.7.0 Release 下载 Web ZIP。打包时使用新的输出目录。也可以将 Actions 产物解压到该目录，再执行最后两条命令。
+如需复现，在对应提交的干净检出目录中，按上文配置 `DSH_BIN` 与 `SECOND_DSH_BIN`，分别从 0.7.3 和 0.7.0 Release 下载 Web ZIP。打包时使用新的输出目录。也可以将 Actions 产物解压到该目录，再执行最后两条命令。
 
 ```sh
 npm ci --ignore-scripts
 npm run build
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/../browsers"
 node node_modules/playwright-core/cli.js install chromium webkit
-python3 .github/release/package.py v0.7.3 ../assets
+python3 .github/release/package.py v0.8.0 ../assets
 (cd ../assets && sha256sum -c SHA256SUMS)
-TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.2.zip ../assets
+TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.3.zip ../assets
 first="$DSH_BIN"
 TEST_ENGINE=chromium TEST_WEB_MODE=browser DSH_BIN="$SECOND_DSH_BIN" SECOND_DSH_BIN="$first" npm run test:web-archive -- ../dsh-connect-web-0.7.0.zip ../assets
 ```
@@ -103,7 +103,9 @@ TEST_ENGINE=chromium TEST_WEB_MODE=browser DSH_BIN="$SECOND_DSH_BIN" SECOND_DSH_
 
 ## Desktop 首次启用回归
 
-在隔离配置中通过官方第三方插件入口安装带作用域的压缩包。分别测试全新安装和从 0.7.2 升级。「立即启用」后应只有一个「主机」入口和一个可选中继输入框。打开主机列表不得启动局域网监听或生成邀请。用模拟数据验证同一私有子网内的双 Desktop 配对、重启、添加临时中继、更新配对不重复授权，再关闭局域网验证自动恢复。确认远端设备不能分享本机。运行 `node scripts/e2e.js scripts/route-test.js scripts/desktop-session-test.js` 覆盖免中继网页扫码和仅中继的桌面内会话。另行验证原生安装和窗口。
+仅使用临时密钥。分别测试两种私有地址格式和普通网址，后者单独使用时无法授权注册。在已配置的本机 Desktop 上验证复制、取消和剪贴板不可用的情况。确保私有地址不会进入页面文本、浏览器存储、配对内容、日志和安装包。用新旧 Worker 绑定和 Node 中继验证限流，确保已有会话和已授权主机仍可使用。
+
+在隔离配置中通过官方第三方插件入口安装带作用域的压缩包。分别测试全新安装和从 0.7.3 升级。「立即启用」后应只有一个「主机」入口和一个可选中继输入框。打开主机列表不得启动局域网监听或生成邀请。用模拟数据验证同一私有子网内的双 Desktop 配对、重启、添加临时中继、更新配对不重复授权，再关闭局域网验证自动恢复。确认远端设备不能分享本机。运行 `node scripts/e2e.js scripts/route-test.js scripts/desktop-session-test.js` 覆盖免中继网页扫码和仅中继的桌面内会话。另行验证原生安装和窗口。
 
 `npm test` 在独立进程测试本机鉴权、并发注册、断开与文件保护。npm 分发流程还使用 `.github/npm/check-desktop.mjs` 检查实际安装的主机入口和已编译客户端在桌面来源下的插槽注册。该检查使用模拟的 DSH 服务，桌面交互仍需单独验证。
 

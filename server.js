@@ -5,11 +5,13 @@ import { WebSocketServer } from "ws";
 import {
   assetBody,
   assetHeaders,
-  admission,
+  upgrade,
+  upgradeLimiter,
   limits,
   forward,
 } from "./routes.js";
 const rooms = new Map();
+const allow = upgradeLimiter();
 const ws = new WebSocketServer({
   noServer: true,
   maxPayload: limits.wire,
@@ -34,13 +36,21 @@ server.on("upgrade", async (req, socket, head) => {
   socket.on("error", () => {});
   const deny = () =>
     socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
-  const who = await admission(
+  const who = await upgrade(
     "http://local" + req.url,
     req.headers.authorization,
     hash,
     timingSafeEqual,
+    socket.remoteAddress || "unknown",
+    allow,
   ).catch(() => null);
-  if (!who) return deny();
+  if (who?.status === 429)
+    return socket.end(
+      "HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nRetry-After: " +
+        limits.period +
+        "\r\n\r\n",
+    );
+  if (!who || who.status) return deny();
   const { room, host } = who;
   const existing = rooms.get(room);
   if (

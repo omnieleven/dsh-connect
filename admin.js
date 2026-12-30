@@ -1,7 +1,14 @@
 import { updateDevices, readDevices } from "./devices.js";
 import { randomBytes } from "node:crypto";
 import QR from "qrcode";
-import { relayAddress, webAddress, validate } from "./ui/config.js";
+import {
+  relayAddress,
+  relayAccessAddress,
+  webAddress,
+  validate,
+} from "./ui/config.js";
+import { currentHost } from "./host-config.js";
+import { copyAddress } from "./scripts/provision.js";
 
 export function createInvite(cfg, db, seconds = 600, onlyIfIdle = false) {
   if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 86400)
@@ -110,10 +117,11 @@ async function setupInput(req, updating) {
   return value;
 }
 
-export function installAdmin(ctx, host) {
+export function installAdmin(ctx, host, copy = copyAddress) {
   // An Electron protocol request may outlive its renderer. Permit an explicit
   // cancellation only from the authenticated Desktop and for its operation.
   let pendingChange;
+  let copying = false;
   ctx.effect(
     () =>
       ctx.webServer.register({
@@ -148,7 +156,50 @@ export function installAdmin(ctx, host) {
           const setup = req.headers["x-connect-setup"] === "1";
           const update = req.headers["x-connect-update"] === "1";
           const cancel = req.headers["x-connect-cancel"];
+          const copyRevision = req.headers["x-connect-copy-relay"];
           let error;
+          // A local owner can transfer access to another computer. Never
+          // return this credential to a renderer, even on the owner route.
+          if (copyRevision !== undefined) {
+            if (
+              !desktop ||
+              !host.cfg ||
+              !host.settings ||
+              !copyRevision ||
+              req.headers["x-connect-pair"] !== undefined ||
+              req.headers["x-issue-invite"] !== undefined ||
+              device !== undefined ||
+              revoke !== undefined ||
+              setup ||
+              update ||
+              cancel !== undefined ||
+              process.env.DIRECT_ONLY === "1" ||
+              process.env.HOST_RELAY ||
+              !relayAddress(host.cfg)
+            ) {
+              res.writeHead(403).end();
+              return;
+            }
+            const settings = host.settings();
+            if (
+              settings.managed ||
+              settings.revision !== copyRevision ||
+              !currentHost(ctx.get("profileContext"), host)
+            )
+              error = "staleSettings";
+            else if (pendingChange || copying) error = "setupBusy";
+            else {
+              copying = true;
+              try {
+                if (!(await copy(relayAccessAddress(host.cfg))))
+                  error = "copyRelayFailed";
+              } catch {
+                error = "copyRelayFailed";
+              } finally {
+                copying = false;
+              }
+            }
+          }
           if (setup || update || cancel !== undefined) {
             if (
               !desktop ||
@@ -168,7 +219,7 @@ export function installAdmin(ctx, host) {
                 pendingChange.controller.abort();
               return reply({});
             }
-            if (pendingChange) error = "setupBusy";
+            if (pendingChange || copying) error = "setupBusy";
             else if (
               !host.configure ||
               (update && !host.cfg) ||
@@ -242,6 +293,8 @@ export function installAdmin(ctx, host) {
           const pending = pendingInvite(data);
           return reply({
             error,
+            relayCopied:
+              copyRevision !== undefined && !error ? true : undefined,
             connection: desktop ? host.settings?.() : undefined,
             ...(pairing && host.pairing ? { local: host.pairing() } : {}),
             devices: data.allowed,

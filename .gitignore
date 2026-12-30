@@ -24,6 +24,8 @@ plugin.yml
 *.json.tmp
 pair.png
 invite.txt
+relay-access.txt
+relay-address.txt
 *.env
 .envrc
 .npmrc

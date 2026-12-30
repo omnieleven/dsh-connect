@@ -18,7 +18,8 @@ import {
   writeNewHost,
 } from "../host-config.js";
 import { applyBundle } from "../plugin.js";
-import { connectionPlan, relayOrigin } from "../ui/config.js";
+import { installAdmin } from "../admin.js";
+import { connectionPlan, relayOrigin, parseRelayCode } from "../ui/config.js";
 
 for (const key of [
   "CONNECT_DIR",
@@ -33,7 +34,7 @@ const token = () => randomBytes(32).toString("hex");
 const cookie = () =>
   "dsh-desktop-session=" + randomBytes(32).toString("base64url");
 
-function fixture(t, version = "0.4") {
+function fixture(t, version = "0.4", admin) {
   const root = fs.mkdtempSync(join(tmpdir(), "connect-profile-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const profile = { name: "desktop", dir: root };
@@ -59,7 +60,7 @@ function fixture(t, version = "0.4") {
   }
   t.after(stop);
   function enable() {
-    applyBundle({
+    const ctx = {
       get: (id) => services[id],
       effect: (fn) => cleanups.push(fn()),
       clientModules: { onGraphChanged: () => () => {} },
@@ -75,7 +76,9 @@ function fixture(t, version = "0.4") {
           };
         },
       },
-    });
+    };
+    if (admin) installAdmin(ctx, admin.host, admin.copy);
+    else applyBundle(ctx);
   }
   async function post({
     peer = owner,
@@ -1063,4 +1066,103 @@ test("A stale LAN dialog cannot invalidate a newer code or clear an unrelated ad
     !cfg.lan && cfg.direct === host.direct && cfg.publicKey === host.publicKey,
   );
   assert(!fs.existsSync(join(dir, "server.json")));
+});
+
+test("Only a local Desktop owner can copy a current private address. It never enters the admin response", async (t) => {
+  const relay = "https://relay.example.org";
+  const cfg = newHost({ relay, url: relay, token: token(), name: "Studio" });
+  const revision = crypto.randomUUID();
+  let managed = false;
+  const host = {
+    cfg,
+    online: () => true,
+    settings: () => ({ revision, managed, relay }),
+  };
+  let copied;
+  let result = true;
+  let count = 0;
+  const { dir, post, enable } = fixture(t, "0.4", {
+    host,
+    copy: async (value) => {
+      copied = value;
+      count++;
+      if (result instanceof Error) throw result;
+      return result;
+    },
+  });
+  writeNewHost(dir, cfg);
+  host.db = join(dir, "devices.json");
+  enable();
+  const before = fs.readFileSync(host.db, "utf8");
+  const header = "x-connect-copy-relay";
+  const headers = { [header]: revision };
+  for (const extra of [
+    { cookie: cookie() },
+    { origin: "http://127.0.0.1:23456" },
+    { host: "localhost:23456" },
+    { "x-connect-pair": "1" },
+    { "x-issue-invite": "1" },
+    { "x-issue-invite": "new" },
+    { "x-revoke-invite": "any" },
+    { "x-revoke-device": "any" },
+    { "x-connect-cancel": "any" },
+    { "x-connect-update": "1" },
+    { "x-connect-setup": "1" },
+    { [header]: "" },
+  ])
+    assert.equal(
+      (await post({ headers: { ...headers, ...extra } })).status,
+      403,
+    );
+  assert.equal(
+    (await post({ headers, peer: { principal: { kind: "guest" } } })).status,
+    403,
+  );
+  assert.equal((await post({ headers, ip: "::1" })).status, 403);
+  assert.equal(
+    (await post({ headers: { [header]: "old" } })).data.error,
+    "staleSettings",
+  );
+  managed = true;
+  assert.equal((await post({ headers })).data.error, "staleSettings");
+  managed = false;
+  host.cfg = undefined;
+  assert.equal((await post({ headers })).status, 403);
+  host.cfg = localHost("Study");
+  assert.equal((await post({ headers })).status, 403);
+  host.cfg = { ...cfg, token: token() };
+  assert.equal((await post({ headers })).data.error, "staleSettings");
+  host.cfg = cfg;
+  assert.equal(count, 0);
+  const ok = await post({ headers });
+  assert.equal(ok.status, 200);
+  assert(!ok.data.error);
+  assert.equal(ok.data.relayCopied, true);
+  assert.deepEqual(parseRelayCode(copied), {
+    relay,
+    url: relay,
+    token: cfg.token,
+  });
+  const clean = (response) => {
+    const text = JSON.stringify(response);
+    for (const secret of [copied, cfg.token, cfg.secretKey, cfg.room])
+      assert(!text.includes(secret));
+  };
+  clean(ok);
+  assert.equal(count, 1);
+  for (result of [false, new Error(copied)]) {
+    const response = await post({ headers });
+    clean(response);
+    assert.equal(response.data.error, "copyRelayFailed");
+    assert(!response.data.relayCopied);
+  }
+  const deferred = Promise.withResolvers();
+  result = deferred.promise;
+  const pending = post({ headers });
+  assert.equal((await post({ headers })).data.error, "setupBusy");
+  assert.equal((await post({ update: { revision } })).data.error, "setupBusy");
+  deferred.resolve(true);
+  clean(await pending);
+  assert.equal(count, 4);
+  assert.equal(fs.readFileSync(host.db, "utf8"), before);
 });

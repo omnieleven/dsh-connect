@@ -120,10 +120,15 @@ try {
       }),
     ).toString("base64url");
   const input = settings.locator("textarea");
-  await input.fill(privateCode);
-  await settings.getByText(/private relay setup code/).waitFor();
-  assert.equal(await input.inputValue(), "");
-  assert(!(await settings.innerHTML()).includes(secret));
+  for (const value of [
+    privateCode,
+    "dsh-relay://relay.example.org#" + secret,
+  ]) {
+    await input.fill(value);
+    await settings.getByText(/private relay address/).waitFor();
+    assert.equal(await input.inputValue(), "");
+    assert(!(await settings.innerHTML()).includes(secret));
+  }
   const code =
     "dsh-connect:" +
     Buffer.from(

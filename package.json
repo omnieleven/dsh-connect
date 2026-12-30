@@ -1,6 +1,6 @@
 {
   "name": "dsh-connect",
-  "version": "0.7.3",
+  "version": "0.8.0",
   "description": "Connect trusted devices to a DeepSeek Harness host over direct or encrypted relay transports",
   "scripts": {
     "test": "node --test test.js scripts/desktop-test.js scripts/desktop-client-test.js",
@@ -121,6 +121,7 @@
     "scripts/native.js",
     "scripts/paging-test.js",
     "scripts/reading-test.js",
+    "scripts/provision.js",
     "scripts/release-safety.js",
     "scripts/resume-test.js",
     "scripts/route-test.js",

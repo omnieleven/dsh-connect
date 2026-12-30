@@ -1,12 +1,12 @@
-# DSH Connect 0.7.3
+# DSH Connect 0.8.0
 
 English · [简体中文](RELEASE.zh-CN.md)
 
-## Upgrading to DSH 0.4.0-rc.2
+## Register a host with one private address
 
-If DSH reports that 0.7.2 is incompatible, open **Plugins → Add plugin → Install a third-party plugin** in the same profile. Install the updated scoped npm package. An enabled plugin may resume automatically. Choose **Enable now** if prompted and open **Hosts** in the sidebar. Keep the private directory, host identity and device grants. See the [Desktop guide](DESKTOP.md).
-
-Update the Web client at its existing origin. Older pages may still reject rc.2. Once the update downloads, close and reopen the window. Keep site data, relay addresses and keys.
+- Paste the whole `dsh-relay:` address into **Plugins → DSH Connect → Settings**. Review the public destinations and confirm. **More options** includes manual key entry and a local-only copy action on configured hosts. A phone still uses a one-time invitation. [Get the address](README.md#get-a-private-relay-address).
+- Existing hosts keep their identity and devices. The plugin accepts 0.7.x setup codes and works with the original relay. A deployment can configure an empty Desktop profile with a fresh host identity on request. Headless users can pipe a verified address into `node manage.js init --relay-address`.
+- Upgrade the service separately for WebSocket limits. Standard Cloudflare deployments add `UPGRADES`. Node uses an in-memory window. See [security and quotas](SECURITY.md).
 
 ## Compatibility
 
@@ -46,9 +46,9 @@ In the Web app open **Hosts → Reading size on this device** or **Settings → 
 
 ## Installation files
 
-- `dsh-connect-0.7.3.zip` contains the source and lockfile for the [Cloudflare and Node setup](README.md).
-- `dsh-connect-0.7.3.tgz` contains the host plugin and compiled settings UI. Use it as a file dependency in [Desktop](DESKTOP.md) or a separate standalone DSH project. The package is marked private to prevent unintended registry publication.
-- `dsh-connect-web-0.7.3.zip` contains only the static Web deployment. Serve its contents at the root of a dedicated HTTPS site. The relay and host are separate services.
+- `dsh-connect-0.8.0.zip` contains the source and lockfile for the [Cloudflare and Node setup](README.md).
+- `dsh-connect-0.8.0.tgz` contains the host plugin and compiled settings UI. Use it as a file dependency in [Desktop](DESKTOP.md) or a separate standalone DSH project. The package is marked private to prevent unintended registry publication.
+- `dsh-connect-web-0.8.0.zip` contains only the static Web deployment. Serve its contents at the root of a dedicated HTTPS site. The relay and host are separate services.
 
 Obtain `SHA256SUMS` from a trusted release. With all three files in one directory, use `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. For a single file, compare its SHA-256 to the matching line.
 

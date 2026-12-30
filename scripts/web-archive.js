@@ -13,6 +13,7 @@ import { assetHeaders } from "../routes.js";
 const baselines = new Map([
   ["1jJD2q32ZQJQfXhci1V2/RP5vDdJwTObKRlEo+OmiPM=", "0.7.0"],
   ["d0Qn6dkIWYl/y/DDI9btAze0gk2f3qkRqjO34uqJiJU=", "0.7.2"],
+  ["HvFvJ0z7PDclEaa1ou79jdu1xM2lAcuaVCZN3qzroW0=", "0.7.3"],
 ]);
 const hash = (data, format = "hex") =>
   createHash("sha256").update(data).digest(format);
@@ -49,7 +50,7 @@ export function readSite(zip, candidate, root = "dist/public") {
 export async function serveArchives(previous, directory) {
   const old = readFileSync(previous);
   const previousVersion = baselines.get(hash(old, "base64"));
-  assert(previousVersion, "Expected a published 0.7.0 or 0.7.2 Web ZIP");
+  assert(previousVersion, "Expected a published 0.7.0, 0.7.2 or 0.7.3 Web ZIP");
   const { version } = JSON.parse(readFileSync("package.json"));
   const filename = "dsh-connect-web-" + version + ".zip";
   const zip = readFileSync(join(directory, filename));

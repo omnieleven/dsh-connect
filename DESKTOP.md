@@ -11,7 +11,7 @@ Connect to trusted DSH hosts and optionally share this computer. The relay and W
 1. Choose **Plugins → Add plugin → Install a third-party plugin**. Enter the full scoped name in the release notes or the absolute path to the verified scoped bundle's `.tgz` file. Keep the archive intact at a stable path. On macOS, select it in Finder and press ⌥⌘C to copy the path.
 2. Choose **Enable now**. Open **Hosts** at the bottom of the sidebar. An enabled plugin may resume automatically after an update.
 
-If DSH 0.4.0-rc.2 rejects 0.7.2, reopen **Install a third-party plugin** in that profile and enter the new scoped package spec or archive path. Keep the existing installation and data. Leave compatibility checks on. Update a self-hosted Web client to 0.7.3 at its existing origin.
+When you install by npm name, use **Plugins → DSH Connect → Version information** to check for updates and confirm an available upgrade in DSH 0.4.0-rc.2. A file installation needs the next verified scoped archive. If 0.7.2 is blocked, install the updated scoped bundle in the same profile. Preserve your existing data and compatibility checks.
 
 ### Connect to another computer
 
@@ -22,8 +22,14 @@ DSH 0.4.0-rc.1 and rc.2 can connect in either direction. Later 0.4.x releases ca
 ### Let another device connect to this computer
 
 1. **On the same trusted LAN**, choose **Hosts → Connect to this computer**, select the private IPv4 network if prompted and enable LAN access. Paste the code into DSH Desktop on a second computer on the same subnet. No relay or Web site is required. Enabling the plugin alone opens no LAN port.
-2. **For a phone or a different network**, the usual setup is **Plugins → DSH Connect → Settings → Relay**. Paste the private setup code from the relay owner, or enter the relay origin and then its registration key. Verify the actual destination before saving. On a provisioned deployment, `node manage.js relay-code | pbcopy` copies the code on macOS. It includes the long-lived registration key. Keep it private and clear the clipboard. Never send it to a phone.
+2. **For a phone or a different network**, paste the whole private `dsh-relay:` address in **Plugins → DSH Connect → Settings**. Confirm the public destinations before saving. The plugin checks registration before applying the change. For an older relay, use the original setup code or enter a separate key in **More options**.
 3. Open **Hosts → Connect to this computer**. On the phone, open a trusted HTTPS Web App, choose **Add host → Scan QR code**, or choose a QR image. Check the fingerprint before confirming. Only a link that opens a specific Web App from the system camera needs a site address. Existing sites and links are supported. Keep Desktop running. You can turn LAN access off here. The plugin tries the available direct routes on connection and recovery, then uses encrypted relay transport when configured.
+
+### Add another host to the same relay
+
+On an already configured Desktop, choose **More options → Copy private relay address** in the plugin settings and confirm. Alternatively, in the original deployment directory run `node manage.js relay-address --copy` with the same private directory. For 0.7.x on macOS, use `node manage.js relay-code | pbcopy`. The old code works on both versions. A public URL or the hash in Cloudflare alone cannot authorize another host.
+
+Keep this long-lived address private. Use a trusted clipboard and clear it after use. Each new host has its own identity and paired devices. For a phone, use only a single-use invitation.
 
 ### Upgrade and change addresses
 
@@ -32,7 +38,7 @@ DSH 0.4.0-rc.1 and rc.2 can connect in either direction. Later 0.4.x releases ca
 - For the same relay, leave the replacement key blank to keep the saved key. To change relay, disconnect clients using it, revoke unused invitations and confirm the destination with its key. A failed registration leaves the old configuration intact. Each device needs a new invitation to learn a new address. In the same profile or Web origin, **Update host** keeps an active device grant. A revoked key stays revoked. Keep your previous address and key for rollback.
 - Back up the private directory before downgrading. Versions that require a relay and Web origin cannot open a LAN-only profile. Use a matching backup and a trusted original site.
 
-The following steps are for the original `dsh-connect-0.7.3.tgz` file distributed on GitHub Releases. Choose only one installation method.
+The following steps are for the original `dsh-connect-0.8.0.tgz` file distributed on GitHub Releases. Choose only one installation method.
 
 ## Prepare for the original file package
 
@@ -49,7 +55,7 @@ In a terminal in the directory containing the verified tarball, set these shell 
 DSH_CLI="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 PROFILE="${DSH_HOME:-$HOME/.dsh}/profiles/desktop"
 test -x "$DSH_CLI" && test -f "$PROFILE/package.json" &&
-  "$DSH_CLI" plugin --profile desktop add "$PWD/dsh-connect-0.7.3.tgz"
+  "$DSH_CLI" plugin --profile desktop add "$PWD/dsh-connect-0.8.0.tgz"
 MANAGE="$PROFILE/node_modules/dsh-connect/manage.js"
 ```
 
@@ -63,14 +69,13 @@ The bundled launcher can manage Desktop's reserved profile. A global npm CLI can
 
    In `$PROFILE/.env` add or update just one line, `CONNECT_DIR=<absolute path>`, replacing the placeholder with the fully expanded path. Quote spaces. Keep all existing settings. Inherited environment values take precedence. Never put the relay secret in the patch or the Web client.
 
-2. **Only for a new host identity**, initialize it once. For an existing relay, supply its private 64-character lowercase hexadecimal registration token in the `RELAY_SECRET` environment using a secure method. Without that token a new registration will not match the existing relay. If you just initialized a Cloudflare deployment with the same private directory, skip this step.
+2. **Only for a new host identity**, initialize it once with a verified address in a private file. Skip this step when reusing a private directory. Delete the file after use.
 
    ```sh
-   node "$MANAGE" init --relay wss://relay.example.org Studio
-   unset RELAY_SECRET
+   node "$MANAGE" init --relay-address Studio < relay-access.txt
    ```
 
-   Supply the actual relay origin. Optionally run `node "$MANAGE" set url https://app.example.org` to enable Web invitation links.
+   The private address includes the optional Web origin. To change future invitation links, run `node "$MANAGE" set url https://app.example.org`.
 
 3. Merge this single entry into the existing top-level YAML array in `$PROFILE/cordis.patch.yml`. Preserve all other entries. If the array is empty (`[]`), replace that empty array. Keep a single `dsh-connect` entry on upgrades.
 

@@ -23,7 +23,36 @@ export async function admission(url, auth, expected, equal) {
   }
   return { host: match[1] === "host", room: match[2] };
 }
-export const limits = { clients: 12, wire: 50000 };
+export const limits = { clients: 12, wire: 50000, upgrades: 60, period: 60 };
+
+// Check before allocating a room. Failed registrations and anonymous joins
+// cannot exhaust the budget for a host reconnecting on the same network.
+export async function upgrade(url, auth, expected, equal, source, allow) {
+  const who = await admission(url, auth, expected, equal);
+  const group = !who ? "invalid" : who.host ? "host" : "join";
+  if (!(await allow(group + ":" + source))) return { status: 429 };
+  return who || { status: 403 };
+}
+
+// Self-hosted Node has a single process-local window. Bound the map even
+// under address churn. Do not trust client-controlled forwarded IP headers.
+export function upgradeLimiter(capacity = 4096, now = Date.now) {
+  const counts = new Map();
+  let expires = 0;
+  return (key) => {
+    const time = now();
+    if (time >= expires) {
+      counts.clear();
+      expires = time + limits.period * 1000;
+    }
+    if (!counts.has(key) && counts.size >= capacity)
+      key = key.split(":", 1)[0] + ":overflow";
+    const count = counts.get(key) || 0;
+    if (count >= limits.upgrades) return false;
+    counts.set(key, count + 1);
+    return true;
+  };
+}
 export function forward(id, msg, lookup) {
   if (typeof msg !== "string" || msg.length > limits.wire)
     throw Error("bad frame");

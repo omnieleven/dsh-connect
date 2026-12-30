@@ -122,11 +122,67 @@ export function parseInvitation(fragment) {
   return validate(value);
 }
 
-// Owner provisioning and one-use invites have separate prefixes and schemas.
-// Never put this credential in an HTTP URL, an invitation, or client storage.
+// This is a private Desktop import string, never an HTTP URL or a device
+// invitation. Only the public origins survive in the visible settings.
 export const relayPrefix = "dsh-relay:";
+const accessPrefix = relayPrefix + "//";
+
+export function relayAccessAddress(cfg) {
+  const relay = relayAddress(cfg);
+  if (!relay || !validKey(cfg.token)) throw Error("invalid relay code");
+  const { host, protocol } = new URL(relay);
+  const url = webAddress(cfg.url);
+  // The common case needs only the authority and a private fragment. Preserve
+  // a separate Web origin, relay-only mode and explicit WS schemes losslessly.
+  const scheme = protocol.slice(0, -1);
+  const web = url === relay ? "" : "&web=" + encodeURIComponent(url);
+  return (
+    accessPrefix +
+    host +
+    "#" +
+    cfg.token +
+    (scheme === "https" ? "" : "&scheme=" + scheme) +
+    web
+  );
+}
+
+function readAccessAddress(text) {
+  const match =
+    /^dsh-relay:\/\/([\w.:[\]-]+)#([0-9a-f]{64})(?:&scheme=(wss|http|ws))?(?:&web=([\w.%~-]*))?$/.exec(
+      text,
+    );
+  if (!match) throw Error("invalid relay code");
+  const [, authority, token, scheme = "https", encoded] = match;
+  // Build only HTTP(S) / WS(S) origins. Never follow the pasted URI, use
+  // credentials in the authority, or derive a destination from the secret.
+  const relay = endpoint(scheme + "://" + authority);
+  if (new URL(relay).host !== authority.toLowerCase())
+    throw Error("invalid relay code");
+  const url = webAddress(
+    encoded === undefined ? relay : decodeURIComponent(encoded),
+  );
+  if (encoded !== undefined && encodeURIComponent(url) !== encoded)
+    throw Error("invalid relay code");
+  return { relay, token, url };
+}
+
 export function parseRelayCode(text) {
-  if (!text.startsWith(relayPrefix)) throw Error("invalid relay code");
+  try {
+    return decodeRelayCode(text);
+  } catch {
+    // URL and JSON parser exceptions can contain part of the private input.
+    throw Error("invalid relay code");
+  }
+}
+function decodeRelayCode(text) {
+  if (
+    typeof text !== "string" ||
+    text.length > 5100 ||
+    !text.startsWith(relayPrefix)
+  )
+    throw Error("invalid relay code");
+  if (text.startsWith(accessPrefix)) return readAccessAddress(text);
+  // 0.7.x deployment codes remain valid without rotating the shared key.
   const value = decode(text.slice(relayPrefix.length));
   if (
     value?.type !== "relay-registration" ||

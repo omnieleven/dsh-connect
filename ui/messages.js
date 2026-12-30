@@ -98,8 +98,8 @@ const copy = {
   connectHere: ["Connect to this computer", "连接到本机"],
   defaultComputer: ["My computer", "我的电脑"],
   privateCodeError: [
-    "That’s a private relay setup code. Use a one-time device invite here.",
-    "这是中继私有配置码，请勿分享。这里需要一次性配对码。",
+    "That’s a private relay address. Use a one-time device invite here.",
+    "这是中继接入地址，请保密。这里需要一次性配对码。",
   ],
   scan: ["Scan QR code", "扫码配对"],
   stopScan: ["Stop camera", "关闭相机"],
@@ -159,19 +159,34 @@ const copy = {
     "To pair another device, use Hosts → Connect to this computer.",
     "配对新设备请打开侧栏「主机 → 连接到本机」。",
   ],
-  relayPlaceholder: [
-    "Paste a relay address or private setup code",
-    "粘贴中继地址或私有配置码",
-  ],
+  relayPlaceholder: ["Paste the private relay address", "粘贴私有中继接入地址"],
   moreSettings: ["More options", "更多选项"],
   codeLoaded: [
-    "Private setup code recognized. Check the destination before saving.",
-    "已识别私有配置码，保存前请核对目标。",
+    "Private address recognized. Check the destination before saving.",
+    "已识别私有接入地址，保存前请核对目标。",
   ],
-  badRelayCode: ["Invalid private setup code.", "中继私有配置码无效。"],
+  needAccess: [
+    "A public address alone cannot register a host. Run node manage.js relay-address --copy in the deployment directory, or enter a key under More options.",
+    "公开地址无法注册主机。在部署目录运行 node manage.js relay-address --copy 复制私有地址，或在「更多选项」中填写注册密钥。",
+  ],
+  copyRelay: ["Copy private relay address", "复制中继接入地址"],
+  confirmCopyRelay: ["Copy address", "确认复制"],
+  copyRelayWarning: [
+    "Anyone with this address can register hosts on your relay. Use it only on your own computers. To connect a phone, use the pairing QR code.",
+    "拿到此地址的人可以在你的中继上注册主机。仅用于自己的电脑，连接手机请用配对二维码。",
+  ],
+  relayCopied: [
+    "Private address copied. Clear your clipboard after use.",
+    "已复制私有接入地址。用后请清空剪贴板。",
+  ],
+  copyRelayFailed: [
+    "Clipboard unavailable. Use node manage.js relay-address on your deployment computer.",
+    "剪贴板不可用。可在部署目录用 node manage.js relay-address 导出。",
+  ],
+  badRelayCode: ["Invalid private relay address.", "私有中继接入地址无效。"],
   addressOnly: [
-    "Enter the relay origin or a private setup code. Use Hosts for invitations.",
-    "请填写中继站点地址或私有配置码。配对邀请请粘贴到「主机」。",
+    "Paste your private relay address. Use Hosts for device invitations.",
+    "请粘贴私有中继接入地址。配对邀请请粘贴到「主机」。",
   ],
   trustWeb: [
     "Only use a trusted Web App. It can access the invitation and the paired session.",
@@ -311,9 +326,13 @@ const copy = {
     "远端连接已断开，请选择主机继续。",
   ],
   setupTitle: ["Relay · Optional", "中继（可选）"],
+  relayConfigured: [
+    "Only the public site is shown here. To add another computer, copy the private address under More options.",
+    "这里只显示公开站点。要接入另一台电脑，请在「更多选项」里复制私有地址。",
+  ],
   setupIntro: [
-    "For access outside your network or from a phone. For Desktop on the same LAN, use Hosts → Connect to this computer.",
-    "手机或跨网络访问时填写。同一局域网的桌面端可直接用「主机 → 连接到本机」。",
+    "For remote access, paste the private address from your deployment. For LAN access, use Hosts → Connect to this computer.",
+    "跨网络访问请粘贴部署时获得的私有地址。同一局域网内的桌面端可直接用「主机 → 连接到本机」。",
   ],
   deployGuide: ["Deployment guide", "部署指南"],
   connectionSettings: ["Connection settings", "连接设置"],
@@ -376,7 +395,7 @@ const copy = {
   ],
   setupName: ["Computer name", "本机名称"],
   setupUrl: ["Web App address (optional)", "Web App 地址（可选）"],
-  setupRelay: ["Relay address", "中继地址"],
+  setupRelay: ["Relay access address", "中继接入地址"],
   setupToken: ["Relay registration key", "中继注册密钥"],
   tokenHint: ["64 lowercase hex characters", "64 位小写十六进制字符"],
   privateToken: [

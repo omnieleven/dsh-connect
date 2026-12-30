@@ -117,7 +117,7 @@ jobs:
           - engine: webkit
             os: macos-15-intel
             mode: standalone
-            baseline: "0.7.2"
+            baseline: "0.7.3"
             first: '0.4.0-rc.1'
             second: '0.3.0-rc.5'
           - engine: chromium

@@ -6,7 +6,7 @@ DSH Connect is an unofficial, self-hosted project under the [MIT license](LICENS
 
 Use **Hosts** at the bottom of the DSH Desktop sidebar to connect to another computer or let trusted devices connect to this one. The Web App uses the same host picker on phones and in browsers.
 
-**0.7.3** connects DSH 0.4.0-rc.1 and rc.2 in either direction on Desktop. Later 0.4.x builds are checked for required modules on connection. Web also supports 0.3.0-rc.5 hosts. If rc.2 rejects 0.7.2, [update the plugin](DESKTOP.md) in the same profile and update any self-hosted Web client.
+**0.8.0** lets you register a host with one private relay address. Existing 0.7.x relays and setup codes work without redeployment or re-pairing. Desktop supports DSH 0.4.0-rc.1 and rc.2. Web also connects to 0.3.0-rc.5 hosts. Later 0.4.x builds undergo compatibility checks when connecting.
 
 The relay can run on Cloudflare or your own server. Deploy the Web client with the relay, at a separate trusted HTTPS origin or omit Web for Desktop-only use.
 
@@ -31,7 +31,16 @@ See the [version and installation notes](RELEASE.md) for archive checksums, onli
 
 The Web App address is only needed in an invitation if you want the system camera to open a particular site. A phone still needs a Web App to run the client. Browsers skip the Desktop-only LAN path. HTTPS pages cannot reliably reach plain WebSockets on a private network.
 
-To configure another Desktop against a provisioned relay, use a private setup code. On macOS run `node manage.js relay-code | pbcopy` from the deployment directory. Paste into **Relay** and review the destination. The code contains the long-lived registration key, so keep it out of chat, QR codes, logs and public builds. Clear the clipboard after use. You can also enter the address and its key separately.
+### Get a private relay address
+
+Only a computer that will **host** DSH needs this address. In **Plugins → DSH Connect → Settings**, paste the entire line starting with `dsh-relay:`. Check the relay and any Web destination, then confirm. The field shows just the public relay origin. A public URL alone cannot authorize a host. No Connect account is required.
+
+- **On an existing Desktop host**, open **More options → Copy private relay address** and confirm. The local process writes directly to the system clipboard. Use a private clipboard without history or synchronization and clear it after use.
+- **In the original deployment directory**, run `node manage.js relay-address --copy` with the original `CONNECT_DIR`. macOS and Windows use system clipboard tools. Linux needs `wl-copy`, `xclip` or `xsel`. For a headless deployment, use a private file in a trusted directory, e.g. `(umask 077 && set -C && node manage.js relay-address > relay-access.txt)`. Transfer it securely and delete it after use. The CLI refuses to display the secret on a terminal.
+- **For 0.7.x**, run `node manage.js relay-code | pbcopy` on macOS. Paste the entire legacy code into the relay field on either version. Only 0.8.0 and later understand the new `dsh-relay://` form. If you have a separate key, use **More options**.
+- **On first deployment**, the terminal can configure a new local Desktop host after you press Enter. Restart Desktop to activate it. This requires an installed scoped plugin in the current user's default Desktop profile with no existing host or overrides. It creates its own keys, room and empty device list. Use `node manage.js connect-desktop` later or `npm run deploy -- --connect-desktop` to request this explicitly. Use `--copy` instead to copy the address. Without an explicit option, non-interactive deployments only print public destinations and instructions.
+
+This address grants long-lived permission to register hosts. Never open it in a browser or put it in chat, a QR code, command arguments or CI logs. A phone uses the single-use invitation in **Hosts → Connect to this computer**. If every host and backup has lost the registration key, the public site and the server hash cannot recover it. Rotate the relay credential and update the hosts. [Read the security model](SECURITY.md).
 
 ## Cloudflare and a standalone host
 
@@ -52,15 +61,17 @@ npm run host
 
 On macOS, `deploy.command` installs dependencies and starts deployment. On Windows use `deploy.cmd`. Start the host separately after deployment. For a build preview with no login or changes to a real host, run `npm run deploy -- --dry-run`.
 
+The deployment script creates the `UPGRADES` Rate Limiting binding, the `ROOM` Durable Object and `HOST_HASH`. Custom Worker deployments should provide a unique numeric namespace for `UPGRADES` with a simple limit of 60 requests per 60 seconds. Upgrading only the script keeps a fallback limit per Worker isolate. See [resource limits](SECURITY.md).
+
 For a custom domain, add it to the Worker in Cloudflare. To move both services, set `node manage.js set relay https://dsh.example.org` and `node manage.js set url https://dsh.example.org` and restart. Changing `url` alone leaves the relay unchanged. The first combined deployment replaces the loopback placeholder. Subsequent deployments preserve an HTTPS origin. Use `RELAY_NAME` for a stable custom Worker name.
 
 ### Use the packaged host plugin
 
-These commands start a standalone DSH Web host against a combined relay and Web deployment. Install the archive in a separate Node project and point `CONNECT_DIR` to a private absolute directory outside `node_modules`. Supply the existing relay’s `RELAY_SECRET` privately for initialization. For a relay without a Web site use `init --relay wss://relay.example.org Studio`. Remove the environment variable after setup.
+To register a fresh standalone host with a verified address, install the file package in a separate project. Set `CONNECT_DIR` to a new, private absolute directory outside `node_modules`. Pass the address on stdin from a private file. Keep an existing host's directory unchanged. The older `RELAY_SECRET` and `init --relay` options remain available for managed setups.
 
 ```sh
-npm install ./dsh-connect-0.7.3.tgz
-node node_modules/dsh-connect/manage.js init https://app.example.org Studio
+npm install ./dsh-connect-0.8.0.tgz
+node node_modules/dsh-connect/manage.js init --relay-address Studio < relay-access.txt
 node node_modules/dsh-connect/start.js
 ```
 

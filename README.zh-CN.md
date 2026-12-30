@@ -6,7 +6,7 @@ DSH Connect 是采用 [MIT 许可](LICENSE) 的非官方自托管项目，与 De
 
 在 DSH Desktop 左侧栏底部点「主机」，即可连接其他电脑，或让可信设备连接到本机。手机和浏览器通过 Web App 使用同一套主机选择界面。
 
-**0.7.3** 支持 DSH 0.4.0-rc.1 与 rc.2 之间的桌面连接。后续 0.4.x 在连接时检查所需模块。Web 还兼容 0.3.0-rc.5 主机。若 rc.2 提示 0.7.2 不兼容，请在原配置中[更新插件](DESKTOP.zh-CN.md)，自托管的 Web 客户端也需更新。
+**0.8.0** 支持用一条私有中继接入地址注册主机。已有 0.7.x 中继和配置码可继续使用，无需重新部署或配对。桌面端支持 DSH 0.4.0-rc.1 和 rc.2，Web 也可连接 0.3.0-rc.5 主机。后续 0.4.x 版本在连接时检查兼容性。
 
 自行构建需要 Node.js 24.22.3 及以上的 24.x 版本或 26.13.1 及以上版本和 npm。Web 需要支持 Service Worker、WebSocket 的现代浏览器。配对授予完整主机操作权限，请先在隔离环境试用。
 
@@ -27,7 +27,16 @@ DSH Connect 是采用 [MIT 许可](LICENSE) 的非官方自托管项目，与 De
 
 手机仍需网页运行客户端。只有希望系统相机扫码直接打开指定网站时，邀请才需要带上 Web App 地址。HTTPS 页面无法可靠访问局域网明文 WebSocket，浏览器会跳过仅限 Desktop 的局域网路径。
 
-已有中继的部署方可以在 macOS 的部署目录中运行 `node manage.js relay-code | pbcopy`。在本机插件设置的「中继」里粘贴私有配置码并核对目标即可。配置码包含长期注册密钥，切勿放进聊天、二维码、日志或公开构建。用后清空剪贴板。也可分别输入地址和对应密钥。
+### 获取私有中继接入地址
+
+只有**提供 DSH 服务的主机**需要这个地址。打开「插件 → DSH Connect → 设置」，粘贴以 `dsh-relay:` 开头的完整一行，核对中继和可选的 Web 站点后确认。输入框只显示公开的中继站点。单凭公开网址无法注册主机，也无需注册 Connect 账号。
+
+- **已有桌面主机**　在「更多选项 → 复制中继接入地址」中确认。本机进程直接写入系统剪贴板。建议关闭剪贴板历史和跨设备同步，用后清空。
+- **保留着原部署目录**　沿用原来的 `CONNECT_DIR`，运行 `node manage.js relay-address --copy`。macOS 和 Windows 使用系统剪贴板工具，Linux 需要 `wl-copy`、`xclip` 或 `xsel`。没有图形界面时，可在可信的私有目录运行 `(umask 077 && set -C && node manage.js relay-address > relay-access.txt)`，安全传输文件后及时删除。命令会拒绝将私有地址直接显示在终端。
+- **仍用 0.7.x**　在 macOS 原部署目录运行 `node manage.js relay-code | pbcopy`。整行旧配置码可直接粘贴到新旧插件的中继输入框。新版 `dsh-relay://` 格式需要 0.8.0 及以上插件。手头已有单独密钥时，可在「更多选项」填写。
+- **首次部署**　若当前用户的默认 Desktop 配置中已安装带作用域的插件，且没有主机配置或环境覆盖，终端会提示按回车接入本机。重启 Desktop 生效。新主机有独立的身份、房间和空设备列表。也可稍后运行 `node manage.js connect-desktop`，或部署时明确指定 `npm run deploy -- --connect-desktop`。要复制地址可改用 `--copy`。非交互部署默认只显示公开入口和操作提示。
+
+此地址长期有效，持有者可以注册主机。请勿用浏览器打开，或放入聊天、二维码、命令参数和 CI 日志。手机使用「主机 → 连接到本机」生成的一次性邀请。如果所有主机和备份都已丢失注册密钥，公开站点和服务端摘要无法找回它，需要轮换注册凭据并更新各主机。详见[安全说明](SECURITY.zh-CN.md)。
 
 安装包校验、在线和离线兼容情况见[版本说明](RELEASE.zh-CN.md)。插件支持从本地文件安装，无需从 npm 注册表获取 Connect。
 
@@ -96,7 +105,9 @@ npm run host
 
 macOS 可运行 deploy.command，Windows 可运行 deploy.cmd，脚本会安装依赖并启动 Cloudflare 部署。完成后另行启动主机。
 
-部署脚本调用 Cloudflare 官方 cf CLI 登录并创建独立 Worker，包含静态页面、WebSocket 入口及 SQLite Durable Object。首次请先启用 workers.dev。多账号时可设置 CLOUDFLARE_ACCOUNT_ID。成功后自动保存地址。如果 CLI 输出格式变化，使用 `node manage.js set url https://dsh.example.org`。后续只需要运行 `npm run host`。使用免登录的 `npm run deploy -- --dry-run` 检查生产构建，预演仅用临时注册摘要。新部署独立生成 Worker 名称，旧安装继续沿用原名称。若使用自定义 Worker 名，请为所有部署统一设置 RELAY_NAME。Cloudflare 免费额度由账号共享，应关注请求量和 DO 持续时间，付费计划可能产生费用。
+部署脚本调用 Cloudflare 官方 cf CLI 登录并创建独立 Worker，包含静态页面、WebSocket 入口及 SQLite Durable Object。首次请先启用 workers.dev。多账号时可设置 CLOUDFLARE_ACCOUNT_ID。成功后自动保存地址。如果 CLI 输出格式变化，请按下文说明同时设置中继和 Web 地址。后续只需要运行 `npm run host`。使用免登录的 `npm run deploy -- --dry-run` 检查生产构建，预演仅用临时注册摘要。新部署独立生成 Worker 名称，旧安装继续沿用原名称。若使用自定义 Worker 名，请为所有部署统一设置 RELAY_NAME。Cloudflare 免费额度由账号共享，应关注请求量和 DO 持续时间，付费计划可能产生费用。
+
+部署脚本会创建 `UPGRADES` 限流绑定、`ROOM` Durable Object 和 `HOST_HASH`。手动管理 Worker 时，为 `UPGRADES` 选择独立数字命名空间，并设置每 60 秒 60 次的简单限额。只替换旧版脚本时，会退回到每个 Worker 运行实例分别计数。详见[资源限制](SECURITY.zh-CN.md)。
 
 使用正式域名时，在 Worker 设置中添加 Custom Domain。要同时迁移两项服务，请分别执行 `node manage.js set relay https://dsh.example.org` 和 `node manage.js set url https://dsh.example.org`，再重启主机。只改 `url` 不影响中继。默认部署使用 workers.dev，无需自购域名。后续部署会保留已有 HTTPS 入口。
 
@@ -104,11 +115,11 @@ macOS 可运行 deploy.command，Windows 可运行 deploy.cmd，脚本会安装�
 
 ### 使用已打包的主机插件
 
-下列命令适用于 Web 和中继同域的独立 DSH 主机。将 `CONNECT_DIR` 设为 `node_modules` 外的私有目录绝对路径。已有中继时，请在初始化时安全提供匹配的 `RELAY_SECRET`，完成后移除环境变量。只使用中继时，将初始化参数换成 `init --relay wss://relay.example.org Studio`。
+为新独立主机接入已有中继时，在单独的项目中安装文件包，将 `CONNECT_DIR` 设为 `node_modules` 外全新私有目录的绝对路径。核对接入地址后从私有文件通过标准输入传入。已有主机沿用原目录即可。受管环境仍可使用 `RELAY_SECRET` 和 `init --relay`。
 
 ```sh
-npm install ./dsh-connect-0.7.3.tgz
-node node_modules/dsh-connect/manage.js init https://app.example.org Studio
+npm install ./dsh-connect-0.8.0.tgz
+node node_modules/dsh-connect/manage.js init --relay-address Studio < relay-access.txt
 node node_modules/dsh-connect/start.js
 ```
 

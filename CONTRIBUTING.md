@@ -79,18 +79,18 @@ Set the matching version in the package and lockfile. Update `.github/release/no
 
 The **Release** workflow rehearses the build and browser tests on pull requests with read-only access. It runs them again for the exact tag before a public release. The build checks the source, tests the Worker and self-hosted relay, and packages the plugin, source ZIP, static Web ZIP and `SHA256SUMS`. Two jobs download that same artifact, verify the checksum manifest against the build output and compare every file in the Web ZIP with a clean build.
 
-Each browser uses a fresh profile in a temporary directory. The browser exits and reopens with that same profile at upgrade and rollback. It starts with a published Web ZIP (0.7.2 for WebKit and 0.7.0 for Chromium) at a loopback origin. It pairs with a disposable host, imports a populated chat and upgrades the site in place. WebKit on macOS simulates a standalone app and Chromium on Linux simulates a browser tab. The two runs reverse the 0.3 and 0.4 hosts. A tap must reach the selected host once, display the returned session and show the first reply from its local model. The tests verify refresh, switching hosts, unchanged device pairings and reading old and new conversations after rollback. They never clear storage to force an update. The previous Web ZIP has a pinned SHA-256. A fork without that release can set the repository variable `BASELINE_REPOSITORY` to the upstream `owner/repository`.
+Each browser uses a fresh profile in a temporary directory. The browser exits and reopens with that same profile at upgrade and rollback. It starts with a published Web ZIP (0.7.3 for WebKit and 0.7.0 for Chromium) at a loopback origin. It pairs with a disposable host, imports a populated chat and upgrades the site in place. WebKit on macOS simulates a standalone app and Chromium on Linux simulates a browser tab. The two runs reverse the 0.3 and 0.4 hosts. A tap must reach the selected host once, display the returned session and show the first reply from its local model. The tests verify refresh, switching hosts, unchanged device pairings and reading old and new conversations after rollback. They never clear storage to force an update. The previous Web ZIP has a pinned SHA-256. A fork without that release can set the repository variable `BASELINE_REPOSITORY` to the upstream `owner/repository`.
 
-To reproduce, use a clean checkout at the tested commit and a new output directory. Set `DSH_BIN` and `SECOND_DSH_BIN` as described above. Download both Web ZIPs from the 0.7.2 and 0.7.0 releases. You can also use an unpacked Actions artifact for the last two commands.
+To reproduce, use a clean checkout at the tested commit and a new output directory. Set `DSH_BIN` and `SECOND_DSH_BIN` as described above. Download both Web ZIPs from the 0.7.3 and 0.7.0 releases. You can also use an unpacked Actions artifact for the last two commands.
 
 ```sh
 npm ci --ignore-scripts
 npm run build
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/../browsers"
 node node_modules/playwright-core/cli.js install chromium webkit
-python3 .github/release/package.py v0.7.3 ../assets
+python3 .github/release/package.py v0.8.0 ../assets
 (cd ../assets && sha256sum -c SHA256SUMS)
-TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.2.zip ../assets
+TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.3.zip ../assets
 first="$DSH_BIN"
 TEST_ENGINE=chromium TEST_WEB_MODE=browser DSH_BIN="$SECOND_DSH_BIN" SECOND_DSH_BIN="$first" npm run test:web-archive -- ../dsh-connect-web-0.7.0.zip ../assets
 ```
@@ -101,7 +101,9 @@ To retry an existing tag that supports these tests, use **Actions â†’ Release â†
 
 ## Desktop first-run regression
 
-In isolated profiles, install the scoped archive through the official third-party plugin dialog. Check both a clean install and an upgrade from 0.7.2. **Enable now** must expose one sidebar **Hosts** entry and one optional relay input. Opening the picker must not start a LAN listener or mint an invitation. With synthetic data, test two Desktop profiles on the same private subnet, restart the host, add a temporary relay, update the pairing without duplicating the device, then disable LAN and verify recovery. Verify that remote clients cannot offer the local computer. Use `node scripts/e2e.js scripts/route-test.js scripts/desktop-session-test.js` to cover a relay-free Web client with QR and an in-app session over relay only. Verify the native installer and window separately.
+Use disposable keys only. Test both private address formats and a plain URL. A public origin alone cannot authorize registration. On a provisioned host, confirm clipboard export on the local Desktop, cancel it once, and check simulated clipboard failure. The address must stay out of rendered text, storage, invitation payloads, logs and package contents. Test the script against new and old Worker bindings and the Node relay. Verify that request limits leave existing sessions and authenticated reconnects available.
+
+In isolated profiles, install the scoped archive through the official third-party plugin dialog. Check both a clean install and an upgrade from 0.7.3. **Enable now** must expose one sidebar **Hosts** entry and one optional relay input. Opening the picker must not start a LAN listener or mint an invitation. With synthetic data, test two Desktop profiles on the same private subnet, restart the host, add a temporary relay, update the pairing without duplicating the device, then disable LAN and verify recovery. Verify that remote clients cannot offer the local computer. Use `node scripts/e2e.js scripts/route-test.js scripts/desktop-session-test.js` to cover a relay-free Web client with QR and an in-app session over relay only. Verify the native installer and window separately.
 
 `npm test` runs local authorization, concurrent setup, cancellation and file preservation checks in an isolated process. The npm workflow also runs `.github/npm/check-desktop.mjs` against the installed host entry and compiled client registrations under a simulated Desktop origin. Run the separate Desktop interaction check above as well.
 
