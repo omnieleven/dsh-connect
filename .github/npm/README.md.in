@@ -2,17 +2,39 @@
 
 [简体中文](README.zh-CN.md) · [Project and deployment guide](@@REPO@@) · [Security model](SECURITY.md)
 
-Use a phone or browser to reach a trusted DeepSeek Harness host. This package installs a DSH **host bundle** and its settings UI. The Web app and the encrypted relay are deployed separately. A paired device has full owner access to the host, including files and commands.
+Connect to trusted DSH hosts and optionally share this computer. The relay and Web App can be deployed separately. Pairing grants owner privileges, including file and terminal access.
 
-## Install
+## Install in Desktop
 
-Use the DSH Web profile you already run. Stop it and back up its configuration and private host directory first. Test in a disposable profile if you are new to Connect. For Desktop use the CLI bundled with Desktop and select its existing `desktop` profile. Do not start an additional host.
+1. Choose **Plugins → Add plugin → Install a third-party plugin**. Enter `@@PACKAGE@@@@VERSION_SUFFIX@@` or the absolute path to the verified scoped bundle's `.tgz` file. Keep the archive intact at a stable path. On macOS, select it in Finder and press ⌥⌘C to copy the path.
+2. Choose **Enable now**. Open **Hosts** at the bottom of the sidebar. If 0.7.1 only shows a running status, upgrade the scoped package in the same profile.
+
+### Connect to another computer
+
+Open **Hosts → Add host** and paste the one-time code or invite link from the other computer. For the first host the field is already open. Compare the fingerprint with the one on that computer before confirming. No relay setup or Web App address is required on the receiving device. Desktop starts on Local and remembers your last session per pairing. It pauses input during an outage. Save work before switching to another computer.
+
+The in-app workspace supports DSH 0.4.0-rc.1 build `ffc697b` on both ends. It runs official UI modules from the installed DSH in an isolated context. It excludes third-party remote interfaces, remote plugin installation and the native local directory picker. The independent Web App has its own device grants.
+
+### Let another device connect to this computer
+
+1. **On the same trusted LAN**, choose **Hosts → Connect to this computer**, select the private IPv4 network if prompted and enable LAN access. Paste the code into DSH Desktop on a second computer on the same subnet. No relay or Web site is required. Enabling the plugin alone opens no LAN port.
+2. **For a phone or a different network**, the usual setup is **Plugins → DSH Connect → Settings → Relay**. Paste the private setup code from the relay owner, or enter the relay origin and then its registration key. Verify the actual destination before saving. On a provisioned deployment, `node manage.js relay-code | pbcopy` copies the code on macOS. It includes the long-lived registration key. Keep it private and clear the clipboard. Never send it to a phone.
+3. Open **Hosts → Connect to this computer**. On the phone, open a trusted HTTPS Web App, choose **Add host → Scan QR code**, or choose a QR image. Check the fingerprint before confirming. Only a link that opens a specific Web App from the system camera needs a site address. Existing sites and links are supported. Keep Desktop running. You can turn LAN access off here. The plugin tries the available direct routes on connection and recovery, then uses encrypted relay transport when configured.
+
+### Upgrade and change addresses
+
+- Keep `${DSH_HOME:-$HOME/.dsh}/profiles/desktop/.dsh-connect`. An absolute `CONNECT_DIR` takes precedence. To reuse a different original directory, specify it in the Desktop profile’s `.env` and restart. Avoid reinitialization and concurrent use of one host identity.
+- For old Web-only configurations, the plugin reads the original origin as the relay and pins it on the first edit. Editing or clearing Web only affects future invitations. The host identity, device grants and live relay remain intact. Existing phones can keep using their original Web origin. A new origin needs its own pairing. Old shortcuts contain no device credential, so request a fresh invite on first in-app use.
+- For the same relay, leave the replacement key blank to keep the saved key. To change relay, disconnect clients using it, revoke unused invitations and confirm the destination with its key. A failed registration leaves the old configuration intact. Each device needs a new invitation to learn a new address. In the same profile or Web origin, **Update host** keeps an active device grant. A revoked key stays revoked. Keep your previous address and key for rollback.
+- Back up the private directory before downgrading. Versions that require a relay and Web origin cannot open a LAN-only profile. Use a matching backup and a trusted original site.
+
+This bundle supplies its own patch. Leave `cordis.patch.yml` alone and run just one DSH host. The original unscoped GitHub archive has [separate instructions](@@REPO@@/blob/@@TAG@@/DESKTOP.md). When migrating, stop the original host, back it up and remove only the old Connect patch and dependency. Preserve the private directory, paired devices and Web address.
+
+## Install from the CLI in DSH Web
 
 ```sh
 dsh plugin --profile web add @@PACKAGE@@@@VERSION_SUFFIX@@
 ```
-
-The unscoped registry name belongs to another project. Use the complete scoped name. This bundle registers its own patch. Before upgrading from the original file-based plugin, remove only its old Connect patch and dependency while the host is stopped. Keep the existing host directory, paired records and browser origin.
 
 ## Connect the existing host
 
@@ -22,14 +44,14 @@ Set the management path for the profile you selected. This example uses Web. For
 MANAGE="@@MANAGE@@"
 ```
 
-1. Configure `CONNECT_DIR` as an absolute path to a dedicated private directory outside the project and package. For Web, export it in the environment that starts DSH or set it in `${DSH_HOME:-$HOME/.dsh}/.env`. For Desktop, set it in the existing Desktop profile’s `.env`. Use the same path in the management terminal. Keep the private directory out of source control. Do not set the registration secret in a shared environment file. The bundle stays inactive until configured.
-2. Keep the existing directory if available. For a new installation, follow the [setup guide](@@REPO@@#choose-your-host) first. For a new host on an existing relay, supply the matching `RELAY_SECRET` through a private environment and run `node "$MANAGE" init https://app.example.org Studio` once. Replace the example with your Web origin and remove the secret from the environment after initialization. If necessary, run `node "$MANAGE" set relay wss://relay.example.org` for a separate relay. Skip initialization for a working host.
+1. Configure `CONNECT_DIR` as an absolute path to a dedicated private directory outside the project and package. For Web, export it in the environment that starts DSH or set it in `${DSH_HOME:-$HOME/.dsh}/.env`. For Desktop, set it in the existing Desktop profile’s `.env`. Use the same path in the management terminal. Keep the private directory out of source control. Do not set the registration secret in a shared environment file. Until configured, the settings panel shows setup instructions and no relay connection is made.
+2. Reuse any existing directory. For a new deployment see the [setup guide](@@REPO@@#choose-your-host). Supply `RELAY_SECRET` privately, run `node "$MANAGE" init --relay wss://relay.example.org Studio` and unset the variable. Optionally run `node "$MANAGE" set url https://app.example.org` for browser links.
 3. Start your original DSH profile, then create a single-use invitation.
 
 ```sh
 node "$MANAGE" invite --no-print
 ```
 
-The private directory now contains `invite.txt` and `pair.png`. Check fingerprints before pairing. Delete those files after use. Never share an invitation, the registration key or the private directory publicly.
+The private directory receives `invite.txt` and, when a Web-compatible invite fits a QR code, `pair.png`. Scan it inside your trusted HTTPS Web App, even if the invitation has no Web address. Delete the files after use. Keep the private directory, setup code, invitations and keys out of logs, repositories and public sites.
 
 To remove the bundle, stop the host and run `dsh plugin --profile web remove @@PACKAGE@@` in the same environment. Protect or retire its saved host data separately. See [supported builds](@@REPO@@/blob/@@TAG@@/RELEASE.md) and the [Desktop guide](@@REPO@@/blob/@@TAG@@/DESKTOP.md) for platform details. The manual patch in that guide applies only to the unscoped release tarball.

@@ -6,7 +6,8 @@ import {
   recordsOf,
 } from "../history.js";
 import { Buffer } from "buffer";
-import { noise, bytes, hex, channel } from "../channel.js";
+import { lanEndpoint } from "../ui/config.js";
+import { noise, bytes, hex, channel, keypair } from "../channel.js";
 
 // Avoid a round trip through the newest 50 messages when a reader is
 // looking at an earlier excerpt. Ask for the same number of messages as
@@ -60,6 +61,7 @@ export function routeTimers(storage, host, mode, manual = false) {
   };
   return {
     wait(kind, stun = false, now = Date.now()) {
+      if (kind === "lan") return recent(kind, now) ? 450 : 900;
       return recent(kind, now)
         ? kind === "rtc" && stun
           ? 2000
@@ -104,8 +106,33 @@ export function mark(stage) {
     performance.clearMarks?.(key);
   performance.mark?.(key);
 }
-export function createLink(self, info, pair, mode, events) {
+// Route choice is local to a dial. Start at most one authenticated
+// connection, never race a one-use code or replay it after an auth failure.
+export function dialPlan(info, mode, allowLan = false) {
+  const paths = [];
+  if (mode !== "relay") {
+    if (allowLan && info.lan) {
+      const { address, port } = lanEndpoint(info.lan);
+      paths.push({
+        type: "lan",
+        url: "ws://" + address + ":" + port + "/v1/direct",
+      });
+    }
+    if (info.direct) paths.push({ type: "direct", url: info.direct });
+  }
+  // A direct-only preference permits RTC signaling. A relay-free
+  // invitation has no signaling route, even when Web and relay coexisted.
+  if (info.relay) paths.push({ type: "relay", url: info.relay });
+  return paths;
+}
+export function createLink(self, info, mode, events) {
+  const prior = info.prior || info;
+  let pair = prior.secret
+    ? { publicKey: bytes(prior.device), secretKey: bytes(prior.secret) }
+    : keypair();
+  let checking;
   const { sid } = self;
+  const paths = dialPlan(info, mode, self.allowLan);
   let active = true,
     admitted = false,
     loading = true,
@@ -340,6 +367,13 @@ export function createLink(self, info, pair, mode, events) {
   }
   function dispatch(m, direct) {
     if (m.t === "refused") return close("refused");
+    if (checking) {
+      if (m.t !== "deviceStatus" || typeof m.known !== "boolean")
+        throw Error("invalid device status");
+      const resume = checking;
+      checking = undefined;
+      return resume(m.known);
+    }
     if (m.t === "ready") {
       if (started || pc) throw Error("duplicate auth");
       info = {
@@ -349,6 +383,8 @@ export function createLink(self, info, pair, mode, events) {
         name: m.name,
       };
       delete info.invite;
+      delete info.canUpdate;
+      delete info.prior;
       try {
         mark("authorized");
         events.authenticated(info);
@@ -360,7 +396,7 @@ export function createLink(self, info, pair, mode, events) {
       if (m.manifest !== 1) return close("upgradeHost");
       pushed = m.bootstrap === 1;
       historyEnabled = m.history === 1;
-      if (direct) return start("direct");
+      if (direct) return start(direct);
       if (mode === "relay" || !m.rtc || !window.RTCPeerConnection)
         return fallback();
       events.tryDirect();
@@ -482,12 +518,17 @@ export function createLink(self, info, pair, mode, events) {
     }
   }
 
-  function dial(direct) {
-    const addr = new URL(direct ? info.direct : info.relay);
+  function dial() {
+    const path = paths.shift();
+    if (!path) return close(mode === "relay" ? "noRelay" : "noDirect");
+    const direct = path.type === "relay" ? false : path.type;
+    const canFallback = () => direct && !secure && paths.length > 0;
+    const addr = new URL(path.url);
     if (!direct) addr.pathname = "/v1/join/" + info.room;
     if (addr.protocol === "https:") addr.protocol = "wss:";
     if (addr.protocol === "http:") addr.protocol = "ws:";
     if (
+      direct !== "lan" &&
       addr.protocol !== "wss:" &&
       !(
         addr.protocol === "ws:" &&
@@ -497,27 +538,30 @@ export function createLink(self, info, pair, mode, events) {
       throw Error();
     let s;
     try {
-      s = ws = new WebSocket(addr);
+      s = ws =
+        direct === "lan"
+          ? new WebSocket(addr, "dsh-connect-v1")
+          : new WebSocket(addr);
     } catch {
-      if (direct && mode === "auto") return dial(false);
+      if (canFallback()) return dial();
       return close("address");
     }
     const n = noise(pair, info.room, bytes(info.host));
     let t;
     const fail = () => {
       if (!active || ws !== s) return;
-      if (direct && !secure && mode === "auto") {
+      if (canFallback()) {
         ws = null;
         s.close();
-        dial(false);
+        dial();
       } else close("unreachable");
     };
     if (direct)
       t = setTimeout(() => {
         if (!active || ws !== s || secure) return;
-        self.timers.expired("direct");
+        self.timers.expired(direct);
         fail();
-      }, self.timers.wait("direct"));
+      }, self.timers.wait(direct));
     s.onclose = () => {
       clearTimeout(t);
       fail();
@@ -536,14 +580,31 @@ export function createLink(self, info, pair, mode, events) {
         secure = channel(n, write);
         mark("handshake");
         clearTimeout(t);
-        send({
-          t: "auth",
-          invite: info.invite,
-          name: navigator.platform,
-          bootstrap: mode === "relay" || direct ? 1 : 2,
-          history: 1,
-          previous: self.manifestTag,
-        });
+        const authenticate = () =>
+          send({
+            t: "auth",
+            ...(info.prior && { renew: 1 }),
+            invite: info.invite,
+            name: navigator.platform,
+            bootstrap: mode === "relay" || direct ? 1 : 2,
+            history: 1,
+            previous: self.manifestTag,
+          });
+        if (!info.prior) return authenticate();
+        // An explicit update checks the old device *before* sending its
+        // single-use code. A revoked key cannot be reinstated. Use a new
+        // key on this same verified path, without trying any other route.
+        checking = (known) => {
+          if (known) return authenticate();
+          info = { ...info };
+          delete info.prior;
+          pair = keypair();
+          secure = ws = undefined;
+          s.close();
+          paths.splice(0, paths.length, path);
+          dial();
+        };
+        send({ t: "checkDevice" });
       } catch {
         close("identity");
       }
@@ -583,7 +644,7 @@ export function createLink(self, info, pair, mode, events) {
         () => close("timeout"),
         self.mounted ? 12000 : 25000,
       );
-      dial(Boolean(info.direct && mode !== "relay"));
+      dial();
     },
   };
 }

@@ -1,34 +1,32 @@
-# DSH Connect v0.7.1
+# DSH Connect v0.7.2
 
-Fixed the unresponsive **New session** button and brand shortcut in a populated chat. Each action uses the active host after reconnecting or switching. DSH still controls creation permissions. Cached chats remain readable offline, and creation resumes when the host reconnects.
+## Desktop connections and optional sharing
 
-Switching hosts no longer waits for a close acknowledgement from the previous connection. A lost reply could block the next workspace even after authentication.
+Install the scoped npm bundle and choose **Enable now**. Open **Hosts** at the bottom of the sidebar. **Connect to this computer** issues an invitation. **Add host** accepts one.
 
-Update the Web client at the same origin. Existing hosts and pairings keep working. Installed apps check for updates in the background when opened online. The page and the activating Service Worker now share one cache write for the startup files. Reopen after the download to use the new client. If the old version is still open, close all tabs and windows for the site and reopen it. Keep website data intact. Private browsing can discard pairings and offline files when the last window closes.
+- Paste a pairing code or invitation link the first time you open **Hosts**. For another computer, choose **Add host** in the list. Both ends must use DSH 0.4.0-rc.1 build `ffc697b` for in-app sessions, files and terminals. Desktop starts on Local and remembers the selected session for each paired host.
+- On a trusted subnet, two Desktop instances can connect over an explicitly enabled private IPv4 listener with no relay. Direct WSS works with a separate HTTPS Web App. When configured, the relay provides WebRTC signaling and encrypted fallback.
+- The optional **Relay** field accepts a private setup code or an address followed by its registration key. Use a separate one-time QR code in the Web App. Only a system-camera link to a specific site needs a Web address. Use a new invitation to update saved routes on an authorized device.
 
-Supported DSH hosts are **0.4.0-rc.1** and **0.3.0-rc.5**. See `RELEASE.md` in the source archive.
+For 0.7.1 upgrades, keep the same profile and private directory. Use the repository owner's scoped bundle. The unscoped registry name belongs to another project. The original GitHub tarball below uses the manual procedure in `DESKTOP.md`.
 
-> **For a new host, install the verified `.tgz` from this release.** The unscoped name `dsh-connect` on npm belongs to a different project. Use a local file path when adding the plugin to DSH.
+## Desktop 连接和可选共享
 
-## 简体中文
+安装带作用域的 npm 组合包后点「立即启用」。在左侧栏底部打开「主机」。「连接到本机」用于签发邀请，「添加主机」用于接收邀请。
 
-修复了在已有对话中点击侧栏「新建会话」或品牌图标无响应的问题。恢复连接或切换主机后，操作会交给当前主机，仍需 DSH 授予创建权限。离线时可阅读已缓存的会话，连接恢复后再新建。
+- 首次点「主机」即可粘贴配对码或邀请链接。之后可在列表中点「添加主机」。两端使用 DSH 0.4.0-rc.1 构建 `ffc697b` 时，可在应用内使用远端会话、文件与终端。Desktop 启动时默认本机，分别记住各台主机上次选择的会话。
+- 同一可信子网内，两台 Desktop 开启私有 IPv4 直连后无需中继。独立 HTTPS 网页可用 WSS 直连主机。配置中继后可协商 WebRTC，必要时由中继转发密文。
+- 「中继」选填，可粘贴私有配置码，或分别填写地址和注册密钥。Web App 内扫描独立的一次性二维码即可。只有从系统相机打开指定站点才需要 Web 地址。已授权设备可用新邀请更新连接地址。
 
-切换主机时，浏览器会在本地完成旧连接的关闭。即使旧主机的关闭回执丢失，新主机也可以继续加载工作区。
-
-只需更新 Web 客户端。现有主机和配对可以继续使用。请保留原站点地址。主屏幕应用会在联网打开时后台检查更新。更新时，页面和 Service Worker 共用一次启动文件缓存写入，避免重复存储。下载完成后重新打开即可。如果仍显示旧版，请关闭该站点的所有标签页和窗口，再重新打开。无需清除网站数据。无痕浏览可能在最后一个窗口关闭时丢弃配对和离线文件。
-
-兼容 **0.4.0-rc.1** 和 **0.3.0-rc.5** 主机。详见源码包中的 `RELEASE.zh-CN.md`。
-
-> **安装新主机时，请下载本页的 `.tgz` 插件包并核对校验值。** npm 上不带作用域的 `dsh-connect` 属于另一个项目。请用本地文件路径安装。
+从 0.7.1 升级时保留原配置和私有目录，使用仓库所有者作用域下的组合包。npm 上不带作用域的名称属于其他项目。下方原版 GitHub 文件包仍使用 `DESKTOP.zh-CN.md` 中的手动接入流程。
 
 ## Downloads · 下载
 
 | File | Use | 用途 |
 | --- | --- | --- |
-| `dsh-connect-0.7.1.zip` | Source, lockfile and deployment instructions | 源码、锁文件和部署说明 |
-| `dsh-connect-0.7.1.tgz` | Host plugin with compiled settings UI | 主机插件和已构建的设置界面 |
-| `dsh-connect-web-0.7.1.zip` | Static Web client for an HTTPS site root | 独立 HTTPS 站点根目录的静态前端 |
+| `dsh-connect-0.7.2.zip` | Source, lockfile and deployment instructions | 源码、锁文件和部署说明 |
+| `dsh-connect-0.7.2.tgz` | Plugin with the compiled Desktop client and settings | 插件和已构建的桌面客户端与设置界面 |
+| `dsh-connect-web-0.7.2.zip` | Static Web client for an HTTPS site root | 独立 HTTPS 站点根目录的静态前端 |
 | `SHA256SUMS` | Checksums for these three files | 上述三个文件的校验值 |
 
 Verify the named assets with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. GitHub also generates its own source archives. The checksums below apply to the named uploads.

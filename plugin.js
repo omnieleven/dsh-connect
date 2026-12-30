@@ -1,10 +1,20 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { delta, follow, pageFrame } from "./history.js";
 const digest = (data) => createHash("sha256").update(data).digest("hex");
+import { relayAddress, lanEndpoint } from "./ui/config.js";
+import { interfaces, availableLan, openLan } from "./lan.js";
 import { text } from "./scripts/cli.js";
-import { updateDevices, acceptDevice } from "./devices.js";
+import { updateDevices, acceptDevice, readDevices } from "./devices.js";
 // Cordis Host plugin. Only the Host can read the native DSH login URL and cookie.
-import { installAdmin } from "./admin.js";
+import { installAdmin, pendingInvite } from "./admin.js";
+import {
+  bundleHost,
+  currentHost,
+  desktopChange,
+  localHost,
+  stageHost,
+  writeNewHost,
+} from "./host-config.js";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import fs from "node:fs";
 import path from "node:path";
@@ -104,21 +114,332 @@ export function manifestUpdate(previous, current) {
   };
 }
 export function apply(ctx) {
-  const manifest = manifestReader(ctx.clientModules);
   const dir = process.env.CONNECT_DIR || base + "/.private";
-  const db = dir + "/devices.json";
+  const db = path.join(dir, "devices.json");
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, "host.json")));
+  installAdmin(ctx, { cfg, db, online: startHost(ctx, cfg, db).online });
+}
+
+// The scoped npm bundle can be enabled before the host exists. Keep its
+// settings route alive without starting a transport or creating an identity.
+export function applyBundle(ctx) {
+  const profile = ctx.get("profileContext");
+  const host = bundleHost(profile);
+  const lifetime = new AbortController();
+  ctx.effect(() => () => lifetime.abort(), "dsh-connect: stop settings");
+  let runtime,
+    revision = crypto.randomUUID();
+  function start(cfg, registration, lan) {
+    runtime = startHost(ctx, cfg, host.db, registration, lan);
+    host.lan = runtime.lan;
+    host.cfg = cfg;
+    host.online = runtime.online;
+    delete host.setup;
+  }
+  if (host.cfg) start(host.cfg);
+
+  const managed = () =>
+    !!process.env.HOST_RELAY || process.env.DIRECT_ONLY === "1";
+  if (profile?.name === "desktop" && (host.cfg || host.setup === "newHost")) {
+    // The renderer receives only public endpoints and an opaque concurrency
+    // guard. In particular, nothing here is derived from the stored key.
+    host.pairing = () => ({
+      enabled: !!host.cfg?.lan,
+      active: runtime?.lan(),
+      lastPaired: runtime?.lastPaired(),
+      interfaces: managed()
+        ? []
+        : interfaces().map(({ address, name }) => ({ name, address })),
+      managed: managed(),
+      revision,
+    });
+    host.settings = () => ({
+      lan: runtime?.lan() ? true : undefined,
+      revision,
+      relay: relayAddress(host.cfg),
+      managed: managed(),
+    });
+    // LAN consent belongs to the owner, never to an invitation recipient.
+    // No address supplied by a client is used as a bind target. Look it up
+    // among local interfaces and recheck before persisting the selected one.
+    async function configureLan(input, signal) {
+      const { lanAddress: address, confirmLan, name } = input;
+      if (
+        Object.keys(input).some(
+          (k) =>
+            ![
+              "lanAddress",
+              "confirmLan",
+              "name",
+              "revision",
+              "expectedInvite",
+            ].includes(k),
+        ) ||
+        address !== confirmLan ||
+        (address === null && !host.cfg?.lan)
+      )
+        return "invalidSetup";
+      const existing = host.cfg;
+      if (existing && name !== undefined) return "invalidSetup";
+      let binding, staged;
+      try {
+        const next = existing ? { ...existing } : localHost(name);
+        if (address === null) delete next.lan;
+        else {
+          const selected = interfaces().find((i) => i.address === address);
+          if (!selected || runtime?.lan()) return "lanUnavailable";
+          const port =
+            existing?.lan?.address === address ? existing.lan.port : undefined;
+          binding = await openLan({ ...selected, port }, signal);
+          if (!binding.live() || !availableLan(binding.bound))
+            return "lanUnavailable";
+          next.lan = binding.bound;
+        }
+        if (signal.aborted) return "setupCancelled";
+        if (existing) {
+          if (!currentHost(profile, host)) return "setupChanged";
+          staged = stageHost(host.db, next);
+          // A newly issued invite must not be cancelled by an old dialog.
+          const changed = updateDevices(host.db, (state) => {
+            const pending = pendingInvite(state);
+            if (pending && pending.id !== input.expectedInvite) return false;
+            delete state.invite;
+            return true;
+          });
+          if (!changed) return "pendingAddress";
+          staged.commit();
+          staged = undefined;
+          runtime.changeLan(next, binding);
+          host.cfg = next;
+        } else {
+          const current = bundleHost(profile);
+          if (current.setup !== "newHost" || current.dir !== host.dir)
+            return "setupChanged";
+          writeNewHost(host.dir, next);
+          start(next, undefined, binding);
+        }
+        binding = undefined;
+        revision = crypto.randomUUID();
+      } catch (error) {
+        if (signal.aborted) return "setupCancelled";
+        return ["lanUnavailable", "invalidName"].includes(error.message)
+          ? error.message
+          : "setupWrite";
+      } finally {
+        staged?.discard();
+        binding?.stop();
+      }
+    }
+    host.configure = async (input, request) => {
+      // Environment-managed routing must not leave a previously enabled
+      // LAN port open without a way for its owner to close it.
+      if (managed() && !(host.cfg?.lan && input.lanAddress === null))
+        return "managedRelay";
+      if (host.cfg && input.revision !== revision) return "staleSettings";
+      const signal = AbortSignal.any([request, lifetime.signal]);
+      if (signal.aborted) return "setupCancelled";
+      if (
+        Object.hasOwn(input, "lanAddress") ||
+        Object.hasOwn(input, "confirmLan") ||
+        Object.hasOwn(input, "expectedInvite")
+      )
+        return configureLan(input, signal);
+      let change;
+      try {
+        change = desktopChange(host.cfg, input);
+      } catch (error) {
+        return [
+          "invalidName",
+          "invalidToken",
+          "newKeyRequired",
+          "confirmTarget",
+        ].includes(error.message)
+          ? error.message
+          : "invalidAddress";
+      }
+      const { cfg, plan } = change;
+      if (!host.cfg) {
+        // The initial connection *is* the new room. Adopt it once.
+        const registration = await register(cfg, signal);
+        const { socket, error } = registration;
+        if (error) return error;
+        try {
+          if (signal.aborted || socket.readyState !== WebSocket.OPEN)
+            return "setupCancelled";
+          const current = bundleHost(profile);
+          if (current.setup !== "newHost" || current.dir !== host.dir)
+            return "setupChanged";
+          writeNewHost(host.dir, cfg);
+          start(cfg, registration);
+          return;
+        } catch {
+          return "setupWrite";
+        } finally {
+          if (!runtime) socket.terminate();
+        }
+      }
+
+      // A second registration of the real room would evict every client.
+      // Even a replacement key at the current address uses a disposable room.
+      const verify = !!input.token;
+      const check = () => {
+        if (signal.aborted) return "setupCancelled";
+        if (managed() || !currentHost(profile, host)) return "setupChanged";
+        if (plan.relayChanged && runtime.inUse()) return "relayInUse";
+        if (
+          (plan.webChanged || plan.relayChanged) &&
+          pendingInvite(readDevices(host.db))
+        )
+          return "pendingAddress";
+      };
+      let staged;
+      try {
+        let error = check();
+        if (error) return error;
+        if (verify) {
+          const probe = await register(
+            { ...cfg, room: randomBytes(16).toString("hex") },
+            signal,
+          );
+          if (probe.error) return probe.error;
+          probe.socket.terminate();
+          error = check();
+          if (error) return error;
+        }
+        staged = stageHost(host.db, cfg);
+        const commit = () => {
+          const error = check();
+          if (error) return error;
+          staged.commit();
+          staged = undefined;
+          host.cfg = cfg;
+          revision = crypto.randomUUID();
+        };
+        return await runtime.reconfigure(
+          cfg,
+          plan.relayChanged,
+          verify,
+          signal,
+          commit,
+        );
+      } catch {
+        return "setupWrite";
+      } finally {
+        staged?.discard();
+      }
+    };
+  }
+  installAdmin(ctx, host);
+}
+
+// Require a live peer, not just a 101 immediately followed by a close. Relay
+// hosts already use WebSocket ping/pong for their normal heartbeat.
+async function register(cfg, signal) {
+  if (signal.aborted) return { error: "setupCancelled" };
+  let socket;
+  try {
+    socket = openRelay(cfg, relayAddress(cfg));
+    // A reconnecting phone may send its first frame between the WebSocket
+    // upgrade and the heartbeat. Buffer at most 24 opening frames,
+    // then replay through the normal handler only after a successful commit.
+    const frames = [];
+    const hold = (frame) => {
+      if (frames.length >= 24 || frame.length > 36 + 192)
+        return socket.terminate();
+      frames.push(frame);
+    };
+    const error = await new Promise((resolve) => {
+      const stop = () => done("setupCancelled");
+      const failed = () => done("relayUnavailable");
+      const ready = () => done();
+      const denied = (_, res) => {
+        done(
+          [401, 403].includes(res.statusCode)
+            ? "registrationDenied"
+            : "relayUnavailable",
+        );
+        res.destroy();
+      };
+      const timeout = setTimeout(failed, 12000);
+      function done(reason) {
+        clearTimeout(timeout);
+        signal.removeEventListener("abort", stop);
+        socket
+          .off("close", failed)
+          .off("error", failed)
+          .off("pong", ready)
+          .off("unexpected-response", denied);
+        resolve(reason);
+      }
+      // terminate() on a pending upgrade fires an asynchronous error.
+      socket.on("error", () => {});
+      socket.once("unexpected-response", denied);
+      socket.once("error", failed).once("close", failed);
+      socket.on("message", hold);
+      socket.once("open", () => socket.ping());
+      socket.once("pong", ready);
+      signal.addEventListener("abort", stop, { once: true });
+    });
+    if (!error && !signal.aborted && socket.readyState === WebSocket.OPEN)
+      return { socket, frames, hold };
+    await retire(socket);
+    return {
+      error: signal.aborted ? "setupCancelled" : error || "relayUnavailable",
+    };
+  } catch {
+    socket?.terminate();
+    return { error: "relayUnavailable" };
+  }
+}
+
+async function retire(socket) {
+  if (!socket || socket.readyState === WebSocket.CLOSED) return;
+  await new Promise((resolve) => {
+    const timer = setTimeout(() => socket.terminate(), 1500);
+    socket.once("close", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    socket.close();
+  });
+}
+
+function openRelay(
+  cfg,
+  endpoint = process.env.HOST_RELAY || relayAddress(cfg),
+) {
+  const u = new URL("/v1/host/" + cfg.room, endpoint);
+  u.protocol =
+    u.protocol === "https:" || u.protocol === "wss:" ? "wss:" : "ws:";
+  if (u.protocol === "ws:" && !["localhost", "127.0.0.1"].includes(u.hostname))
+    throw Error(text("Relay requires TLS", "远程中继需要 TLS 加密。"));
+  const agent =
+    process.env.CONNECT_PROXY && u.protocol === "wss:"
+      ? new HttpsProxyAgent(process.env.CONNECT_PROXY)
+      : undefined;
+  return new WebSocket(u, {
+    agent,
+    followRedirects: false,
+    headers: { authorization: "Bearer " + cfg.token },
+    perMessageDeflate: false,
+    maxPayload: 51000,
+    handshakeTimeout: 12000,
+  });
+}
+
+function startHost(ctx, cfg, db, initial, initialLan) {
+  const manifest = manifestReader(ctx.clientModules);
   const read = () => JSON.parse(fs.readFileSync(db));
-  const cfg = JSON.parse(fs.readFileSync(dir + "/host.json"));
   const key = {
     publicKey: bytes(cfg.publicKey),
     secretKey: bytes(cfg.secretKey),
   };
   let running = true,
+    lastPaired,
     relay,
     retry,
     alive = true;
   const sessions = new Map();
-  installAdmin(ctx, cfg, db, () => relay?.readyState === 1);
   function start(id, write, end, isDirect = false) {
     const n = noise(key, cfg.room);
     const sockets = new Map(),
@@ -135,6 +456,7 @@ export function apply(ctx) {
       watching,
       previousGraph,
       historyEnabled = false,
+      checked = false,
       authorizing = false;
     const close = () => {
       if (dead) return;
@@ -317,10 +639,19 @@ export function apply(ctx) {
         ?.map((c) => c.split(";")[0])
         .join("; ");
       if (!cookie || dead) throw Error("DSH admission failed");
-      if (!updateDevices(db, (state) => acceptDevice(state, device, m))) {
+      let consumed;
+      if (
+        !updateDevices(db, (state) => {
+          const before = state.invite?.id;
+          const accepted = acceptDevice(state, device, m);
+          if (accepted && before && !state.invite) consumed = before;
+          return accepted;
+        })
+      ) {
         send({ t: "refused" });
         throw Error();
       }
+      if (consumed) lastPaired = consumed;
       auth = true;
       historyEnabled = m.history === 1;
       if (typeof m.previous === "string" && /^[a-f0-9]{64}$/.test(m.previous))
@@ -361,6 +692,17 @@ export function apply(ctx) {
         if (!m) return;
         if (!auth) {
           if (authorizing) throw Error();
+          // Only the authenticated key owner can ask about their own
+          // authorization. Check at most once and do not consume a code.
+          if (!checked && m.t === "checkDevice") {
+            checked = true;
+            send({
+              t: "deviceStatus",
+              known: Object.hasOwn(read().allowed, device),
+            });
+            return;
+          }
+          if (checked !== (m.renew === 1)) throw Error();
           authorizing = true;
           authorize(m).catch(() => close());
           return;
@@ -375,6 +717,7 @@ export function apply(ctx) {
       }
     }
     const session = {
+      usingRelay: () => !isDirect && (auth || authorizing),
       close,
       receive,
       changed: () => {
@@ -402,35 +745,17 @@ export function apply(ctx) {
     "dsh-connect: notify about host plugin changes",
   );
   let delay = 1000;
-  function dial() {
-    const u = new URL(
-      "/v1/host/" + cfg.room,
-      process.env.HOST_RELAY || cfg.relay || cfg.url,
-    );
-    u.protocol =
-      u.protocol === "https:" || u.protocol === "wss:" ? "wss:" : "ws:";
-    if (
-      u.protocol === "ws:" &&
-      !["localhost", "127.0.0.1"].includes(u.hostname)
-    )
-      throw Error(text("Relay requires TLS", "远程中继需要 TLS 加密。"));
-    const agent =
-      process.env.CONNECT_PROXY && u.protocol === "wss:"
-        ? new HttpsProxyAgent(process.env.CONNECT_PROXY)
-        : undefined;
-    const s = (relay = new WebSocket(u, {
-      agent,
-      headers: { authorization: "Bearer " + cfg.token },
-      perMessageDeflate: false,
-      maxPayload: 51000,
-      handshakeTimeout: 12000,
-    }));
+  function dial(registration) {
+    if (!running || !relayAddress(cfg) || process.env.DIRECT_ONLY === "1")
+      return;
+    const s = (relay = registration?.socket || openRelay(cfg));
     alive = true;
     s.on("open", () => {
+      if (s !== relay) return;
       delay = 1000;
       console.log(text("DSH Connect · online", "DSH Connect · 已上线"));
     }).on("pong", () => {
-      alive = true;
+      if (s === relay) alive = true;
     });
     s.on("error", (e) =>
       console.warn(
@@ -438,7 +763,7 @@ export function apply(ctx) {
         e.code || text("relay unavailable", "中继不可用"),
       ),
     );
-    s.on("message", (b) => {
+    function receive(b) {
       if (!running || relay !== s) return;
       const id = b.toString("utf8", 0, 36),
         frame = b.toString("utf8", 36);
@@ -455,8 +780,15 @@ export function apply(ctx) {
           if (s.readyState === 1) s.send(id);
         });
       sess.receive(frame);
-    });
+    }
+    if (registration) s.off("message", registration.hold);
+    s.on("message", receive);
+    if (registration) {
+      for (const frame of registration.frames) receive(frame);
+      registration.frames.length = 0;
+    }
     s.on("close", () => {
+      if (s !== relay) return;
       for (const [id, p] of sessions) if (!id.startsWith("local")) p.close();
       if (running) {
         retry = setTimeout(dial, delay + Math.random() * 500);
@@ -464,28 +796,73 @@ export function apply(ctx) {
       }
     });
   }
-  let direct;
+  function acceptDirect(s) {
+    if (!running || sessions.size >= 24) return s.terminate();
+    const peer = start(
+      "local" + crypto.randomUUID(),
+      (x) => {
+        if (s.bufferedAmount > 48000000 || s.readyState !== WebSocket.OPEN)
+          throw Error();
+        s.send(x);
+      },
+      () => s.close(),
+      true,
+    );
+    s.on("message", (b, binary) =>
+      binary ? peer.close() : peer.receive(b.toString()),
+    )
+      .on("error", peer.close)
+      .on("close", peer.close);
+  }
+  let direct, lanServer;
+  let lanLifetime = new AbortController();
+  function changeLan(next, binding) {
+    lanLifetime.abort();
+    lanLifetime = new AbortController();
+    lanServer?.stop();
+    cfg = next;
+    lanServer = binding;
+    binding?.install(acceptDirect);
+  }
+  const lan = () =>
+    lanServer?.live() ? lanEndpoint(lanServer.bound) : undefined;
+  if (initialLan) changeLan(cfg, initialLan);
+  else if (cfg.lan && ctx.get?.("profileContext")?.name === "desktop") {
+    const signal = lanLifetime.signal;
+    // Never substitute another interface or a different port on restart.
+    Promise.resolve()
+      .then(() => openLan(cfg.lan, signal))
+      .then((listener) => {
+        if (!running || signal.aborted) return listener.stop();
+        lanServer = listener;
+        listener.install(acceptDirect);
+      })
+      .catch(() => {
+        /* Owner can re-enable it on a trusted interface. */
+      });
+  }
   if (process.env.DIRECT_PORT) {
     direct = new WebSocketServer({
       host: "127.0.0.1",
       port: +process.env.DIRECT_PORT,
       maxPayload: 50000,
     });
-    direct.on("connection", (s) => {
-      if (sessions.size >= 24) return s.terminate();
-      const peer = start(
-        "local" + crypto.randomUUID(),
-        (x) => s.send(x),
-        () => s.close(),
-        true,
-      );
-      s.on("message", (b) => peer.receive(b.toString()))
-        .on("error", peer.close)
-        .on("close", peer.close);
-    });
+    direct.on("connection", acceptDirect);
+    direct.on("listening", () =>
+      console.log("DSH Connect · direct (loopback)"),
+    );
   }
-  if (process.env.DIRECT_ONLY !== "1") dial();
+  if (process.env.DIRECT_ONLY !== "1") dial(initial);
+  let networkCheck = 0;
   const timer = setInterval(() => {
+    if (lanServer?.live() && ++networkCheck >= 5) {
+      networkCheck = 0;
+      try {
+        if (!availableLan(lanServer.bound)) lanServer.stop();
+      } catch {
+        lanServer.stop();
+      }
+    }
     let state;
     try {
       state = read();
@@ -511,8 +888,71 @@ export function apply(ctx) {
       clearInterval(heart);
       relay?.terminate();
       direct?.close();
+      lanLifetime.abort();
+      lanServer?.stop();
       for (const p of sessions.values()) p.close();
     },
     "dsh-connect",
   );
+  const online = () => relay?.readyState === WebSocket.OPEN;
+  const inUse = () =>
+    [...sessions.values()].some((session) => session.usingRelay());
+  async function detach() {
+    clearTimeout(retry);
+    const previous = relay;
+    relay = undefined;
+    if (!previous || previous.readyState === WebSocket.CLOSED) return;
+    // No new frames can enter after detaching. Only unauthenticated relay
+    // peers can remain here. Direct connections have their own transport.
+    for (const [id, session] of sessions)
+      if (!id.startsWith("local")) session.close();
+    await retire(previous);
+  }
+  async function reconfigure(next, migrate, verified, signal, commit) {
+    if (!migrate && (!verified || online())) {
+      const error = commit();
+      if (!error) cfg = next;
+      return error;
+    }
+    // Keep an authenticated phone session intact, even when two different
+    // origins could be aliases for one physical relay. Never overlap rooms.
+    if (inUse()) return "relayInUse";
+    let candidate;
+    try {
+      await detach();
+      if (!running || signal.aborted) return "setupCancelled";
+      if (!relayAddress(next)) {
+        const error = commit();
+        if (!error) cfg = next;
+        return error;
+      }
+      const result = await register(next, signal);
+      if (result.error) return result.error;
+      candidate = result.socket;
+      if (!running || signal.aborted || candidate.readyState !== WebSocket.OPEN)
+        return "setupCancelled";
+      const error = commit();
+      if (error) return error;
+      cfg = next;
+      delay = 1000;
+      dial(result);
+      candidate = undefined;
+    } finally {
+      if (candidate) await retire(candidate);
+      // A late admission/rename failure uses the untouched old configuration
+      // and its normal bounded backoff. A disposed plugin must stay stopped.
+      if (running && !relay) {
+        delay = 1000;
+        dial();
+      }
+    }
+  }
+  return {
+    online,
+    inUse,
+    reconfigure,
+    lan,
+    changeLan,
+    lastPaired: () => lastPaired,
+  };
 }

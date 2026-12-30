@@ -120,10 +120,22 @@ test("invites are single-use and no credentials go into shortcuts", (t) => {
   assert.equal(admit("b", current), false);
   assert.equal(admit("a", {}), true);
   assert.equal(readDevices(file).invite, undefined);
+  const entry = readDevices(file).allowed.a;
+  const renewed = { ...issue(), renew: 1 };
+  assert.equal(admit("a", { ...current, renew: 1 }), false);
+  assert.equal(admit("b", renewed), false);
+  assert(readDevices(file).invite);
+  assert.equal(admit("a", renewed), true);
+  assert.equal(admit("a", renewed), false);
+  assert.deepEqual(readDevices(file).allowed, { a: entry });
+  assert.equal(readDevices(file).invite, undefined);
+  const afterRevocation = issue();
   updateDevices(file, (s) => {
     delete s.allowed.a;
   });
   assert.equal(admit("a", current), false);
+  assert.equal(admit("a", { ...afterRevocation, renew: 1 }), false);
+  assert.equal(admit("b", afterRevocation), true);
 });
 
 import {
@@ -727,7 +739,14 @@ test("DSH translations cover both locales, routes, modes and connection failures
     "rtc",
     "hero.headline",
     "hero.preview",
-    ...modes.flatMap((m) => ["mode." + m, "hint." + m]),
+    "lan",
+    "resetRoute",
+    "cameraFailed",
+    "imageFailed",
+    "noRelay",
+    "lanConsent",
+    "connectHere",
+    ...modes.filter((m) => m !== "auto").map((m) => "mode." + m),
   ];
   for (const file of ["ui/model.js", "web/client.js", "ui/plugin.jsx"]) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");
@@ -830,12 +849,11 @@ test("device administration requires a loopback Web owner and an intentional loc
       },
     },
   };
-  installAdmin(
-    ctx,
-    { name: "Studio", url: "https://example.org" },
+  installAdmin(ctx, {
+    cfg: { name: "Studio", url: "https://example.org" },
     db,
-    () => true,
-  );
+    online: () => true,
+  });
   assert.equal(route.auth, "required");
   const owner = { principal: { kind: "owner" } };
   const headers = {
@@ -1009,6 +1027,13 @@ test("mode migration leaves foreign keys alone and storage errors stay in the UI
   model.api.mode("direct");
   assert.equal(storage.getItem("mode"), "relay");
   assert.equal(storage.getItem("dsh.connect.mode"), "direct");
+  const oldLink = createModel({ storage, mode: "relay" });
+  oldLink.boot();
+  assert.equal(oldLink.api.getSnapshot().mode, "direct");
+  oldLink.api.mode("auto");
+  const reset = createModel({ storage, mode: "relay" });
+  reset.boot();
+  assert.equal(reset.api.getSnapshot().mode, "auto");
   const set = storage.setItem;
   storage.setItem = () => {
     throw Error("storage disabled");

@@ -149,6 +149,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ----------------------------------------------------------------------------
 b4a 1.9.1
 noise-handshake 4.2.1
+jsQR 1.4.0 (QR recognition in the Web client)
 
 Apache License
                            Version 2.0, January 2004

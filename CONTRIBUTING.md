@@ -86,7 +86,7 @@ npm ci --ignore-scripts
 npm run build
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/../browsers"
 node node_modules/playwright-core/cli.js install chromium webkit
-python3 .github/release/package.py v0.7.1 ../assets
+python3 .github/release/package.py v0.7.2 ../assets
 (cd ../assets && sha256sum -c SHA256SUMS)
 TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.0.zip ../assets
 first="$DSH_BIN"
@@ -96,6 +96,12 @@ TEST_ENGINE=chromium TEST_WEB_MODE=browser DSH_BIN="$SECOND_DSH_BIN" SECOND_DSH_
 After review, push the matching Git tag. Both browser jobs must pass before the publication job gains write access. It verifies the tag and files, uploads them to a draft, downloads them again and publishes only after verification. This workflow never deploys a site or publishes to npm.
 
 To retry an existing tag that supports these tests, use **Actions → Release → Run workflow** on the default branch. Supply the SHA-256 of a reviewed `SHA256SUMS` to require byte-for-byte agreement. Retries leave published assets untouched. Mismatched drafts or attachments stop publication.
+
+## Desktop first-run regression
+
+In isolated profiles, install the scoped archive through the official third-party plugin dialog. Check both a clean install and an upgrade from 0.7.1. **Enable now** must expose one sidebar **Hosts** entry and one optional relay input. Opening the picker must not start a LAN listener or mint an invitation. With synthetic data, test two Desktop profiles on the same private subnet, restart the host, add a temporary relay, update the pairing without duplicating the device, then disable LAN and verify recovery. Verify that remote clients cannot offer the local computer. Use `node scripts/e2e.js scripts/route-test.js scripts/desktop-session-test.js` to cover a relay-free Web client with QR and an in-app session over relay only. Verify the native installer and window separately.
+
+`npm test` runs local authorization, concurrent setup, cancellation and file preservation checks in an isolated process. The npm workflow also runs `.github/npm/check-desktop.mjs` against the installed host entry and compiled client registrations under a simulated Desktop origin. Run the separate Desktop interaction check above as well.
 
 ## npm distribution
 

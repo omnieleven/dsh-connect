@@ -23,6 +23,9 @@ export async function checkRelay(origin, token) {
   }, 35000);
   try {
     const first = await join("host");
+    const heartbeat = once(first, "pong");
+    first.ping();
+    await heartbeat;
     const old = await join("join");
     await assert.rejects(join("host", randomBytes(32).toString("hex")), /403/);
     assert.equal(first.readyState, WebSocket.OPEN);

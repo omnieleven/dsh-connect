@@ -47,8 +47,7 @@
 .dsc-item,
 .dsc-actions,
 .dsc-row,
-.dsc-choose,
-.dsc-tabs {
+.dsc-choose {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -84,8 +83,7 @@
   }
 }
 .dsc-trigger,
-.dsc-choose,
-.dsc-tabs button {
+.dsc-choose {
   border: 0;
   background: none;
   cursor: pointer;
@@ -116,27 +114,9 @@
   flex: 1;
   text-align: left;
 }
-.dsc-trigger.dsc-chip {
-  flex: none;
-  gap: 5px;
-  font-size: 13px;
-  min-height: 28px;
-  max-width: 160px;
-  padding: 4px 7px;
-}
-@media (max-width: 600px) {
-  .dsc-chip .dsc-name,
-  .dsc-chip > svg {
-    display: none;
-  }
-  .dsc-trigger.dsc-chip {
-    min-width: 32px;
-  }
-}
 @media (hover: hover) {
   .dsc-trigger:hover,
-  .dsc-choose:enabled:hover,
-  .dsc-tabs button:hover {
+  .dsc-choose:enabled:hover {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 }
@@ -180,6 +160,10 @@
 }
 .dsc-choose:disabled {
   cursor: default;
+}
+.dsc-choose[aria-current] > svg:last-child {
+  margin-inline-start: auto;
+  margin-inline-end: 6px;
 }
 .dsc-choose span,
 .dsc-item > span {
@@ -231,6 +215,7 @@
 }
 .dsc-reading select,
 .dsc-settings select,
+.dsc-setup input,
 .dsc-settings textarea {
   background: var(--dsw-alias-bg-layer-2);
   border: 1px solid var(--dsw-alias-border-l3);
@@ -255,6 +240,135 @@
   resize: vertical;
   min-height: 80px;
 }
+.dsc-setup {
+  gap: 16px;
+}
+.dsc-setup .dsc-row a {
+  font-size: 13px;
+  flex-shrink: 0;
+}
+[data-connect-connection] {
+  border-top: 1px solid var(--dsw-alias-border-l2);
+  padding-top: 16px;
+}
+.dsc-item + [data-connect-connection] {
+  border-top: 0;
+  padding-top: 0;
+}
+.dsc-confirm {
+  padding: 12px;
+  background: var(--dsw-alias-bg-layer-2);
+  border-radius: 10px;
+}
+.dsc-confirm .dsc-facts {
+  margin: 10px 0;
+  font-size: 13px;
+}
+.dsc-confirm bdi,
+.dsc-setup [data-connect-target] bdi {
+  direction: ltr;
+  overflow-wrap: anywhere;
+}
+.dsc-setup .dsc-row button:last-child {
+  margin-inline-start: auto;
+}
+.dsc-host-actions {
+  display: grid;
+  gap: 8px;
+}
+.dsc-host-actions button {
+  max-width: 100%;
+  height: auto;
+  min-height: 36px;
+  white-space: normal;
+  line-height: 1.4;
+}
+.dsc-item .dsc-share {
+  white-space: normal;
+  height: auto;
+  min-height: 34px;
+  line-height: 1.4;
+  max-width: 64%;
+}
+.dsc-options[open] summary {
+  margin-bottom: 12px;
+}
+.dsc-options .dsc-stack {
+  gap: 12px;
+}
+.dsc-scanner video {
+  width: 100%;
+  max-height: 220px;
+  background: #101010;
+  border-radius: 10px;
+  object-fit: contain;
+  margin-bottom: 10px;
+}
+.dsc-scanner video[hidden],
+.dsc-scanner input[hidden] {
+  display: none;
+}
+.dsc-scanner small {
+  margin-top: 6px;
+}
+.dsc-settings .dsc-success {
+  color: var(--dsw-static-green-600, #278254);
+}
+.dsc-lan:not(.dsc-first-lan),
+.dsc-grants,
+.dsc-pair-tip {
+  border-top: 1px solid var(--dsw-alias-border-l2);
+  padding-top: 14px;
+}
+.dsc-lan {
+  gap: 9px;
+}
+.dsc-owner-summary p {
+  margin-top: 7px;
+}
+.dsc-setup > .dsc-row:last-child {
+  min-height: 36px;
+}
+.dsc-first-lan .dsc-actions > button {
+  flex: 1;
+}
+.dsc-scanner .dsc-row {
+  gap: 4px;
+}
+.dsc-scanner .dsc-row > button {
+  min-height: 34px;
+}
+.dsc-setup .dsc-row {
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.dsc-setup .dsc-row button {
+  flex-shrink: 0;
+}
+.dsc-setup label {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.dsc-setup input {
+  width: 100%;
+  min-width: 0;
+  font-size: 14px;
+  padding-inline: 11px;
+}
+.dsc-phone-help summary,
+.dsc-setup summary {
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--dsw-alias-label-secondary);
+}
+.dsc-phone-help small,
+.dsc-setup p,
+.dsc-setup details small {
+  margin-top: 5px;
+}
+.dsc-setup input:focus,
 .dsc-settings textarea:focus {
   outline: 2px solid var(--dsw-static-blue-500, #4974e0);
   outline-offset: -1px;
@@ -263,7 +377,15 @@
   color: var(--dsw-static-red-600, #c3444a);
 }
 .dsc-identity {
+  min-width: 0;
   font-size: 17px;
+}
+.dsc-identity > svg,
+.dsc-host-heading > button {
+  flex-shrink: 0;
+}
+.dsc-host-heading {
+  flex-wrap: wrap;
 }
 .dsc-facts {
   display: grid;
@@ -275,30 +397,12 @@
   color: var(--dsw-alias-label-primary);
   text-decoration: none;
 }
-.dsc-tabs {
-  margin-bottom: 20px;
-  padding: 3px;
-  gap: 4px;
-  background: var(--dsw-alias-interactive-bg-hover);
-  border-radius: 10px;
-}
-.dsc-tabs button {
-  flex: 1;
-  font: inherit;
-  padding: 6px;
-  border-radius: 8px;
-  color: var(--dsw-alias-label-secondary);
-}
-.dsc-tabs button[aria-pressed="true"] {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: 0 1px 4px #0001;
-}
 .dsc-qr {
   gap: 8px;
 }
 .dsc-qr img {
-  width: min(240px, 100%);
+  max-width: min(306px, 100%);
+  height: auto;
   border-radius: 10px;
 }
 @media (max-width: 520px) {
@@ -332,7 +436,7 @@
   outline-offset: 1px;
 }
 
-/* Leave the connection mode visible alongside the pairing form in landscape. */
+/* Keep the invitation form within the available height in landscape. */
 @media (max-height: 480px) {
   .dsc-settings .dsc-stack {
     gap: 9px;
@@ -347,9 +451,6 @@
     min-height: 56px;
     height: 56px;
     padding: 6px 10px;
-  }
-  .dsc-tabs {
-    margin-bottom: 12px;
   }
 }
 
@@ -391,8 +492,7 @@
   }
   .dsc-home-row button,
   .dsc-home-row .dsc-language,
-  .dsc-side-list .dsc-trigger,
-  .dsc-tabs button {
+  .dsc-side-list .dsc-trigger {
     min-height: 40px;
   }
   .dsc-reading select,
@@ -400,4 +500,37 @@
     font-size: 16px;
     min-height: 44px;
   }
+}
+/* Keep the official system buttons and draggable caption outside the
+   sandbox. The Desktop and its own dialogs stay mounted under the workspace. */
+html[data-connect-remote] {
+  --dsc-caption: var(--dsh-windows-titlebar-height, 50px);
+}
+html[data-connect-remote][data-fullscreen] {
+  --dsc-caption: 0px;
+}
+html[data-connect-remote] #root,
+html[data-connect-remote] body > [role="presentation"]:not(:has(> .dsc-modal)) {
+  visibility: hidden;
+}
+html[data-connect-remote] body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--dsc-caption);
+  z-index: 899;
+  -webkit-app-region: drag;
+  background: var(--dsw-alias-bg-layer-1, Canvas);
+}
+.dsc-workspace {
+  position: fixed;
+  inset: var(--dsc-caption, 0px) 0 0;
+  width: 100%;
+  height: calc(100% - var(--dsc-caption, 0px));
+  border: 0;
+  background: var(--dsw-alias-bg-base, Canvas);
+  z-index: 900;
+}
+.dsc-workspace[hidden] {
+  display: none;
 }

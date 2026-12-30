@@ -471,7 +471,9 @@ try {
   });
   await openHosts(page);
   await page.getByRole("button", { name: "添加主机", exact: true }).tap();
-  await page.locator('textarea[aria-label="邀请链接"]').fill(issue(other));
+  await page
+    .locator('textarea[aria-label="配对码或邀请链接"]')
+    .fill(issue(other));
   await page.getByRole("button", { name: "下一步" }).tap();
   step = "review-second";
   await rememberConnection();

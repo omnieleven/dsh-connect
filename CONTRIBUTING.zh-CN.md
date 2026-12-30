@@ -88,7 +88,7 @@ npm ci --ignore-scripts
 npm run build
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/../browsers"
 node node_modules/playwright-core/cli.js install chromium webkit
-python3 .github/release/package.py v0.7.1 ../assets
+python3 .github/release/package.py v0.7.2 ../assets
 (cd ../assets && sha256sum -c SHA256SUMS)
 TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.0.zip ../assets
 first="$DSH_BIN"
@@ -98,6 +98,12 @@ TEST_ENGINE=chromium TEST_WEB_MODE=browser DSH_BIN="$SECOND_DSH_BIN" SECOND_DSH_
 审查完成后推送对应的 Git 标签。两项浏览器测试都通过后，有写入权限的发布任务才会启动。它核对标签和文件，上传到草稿，再从 GitHub 下载核验，通过后才公开。此流程不会部署站点或发布到 npm。
 
 重试支持这些测试的已有标签时，在默认分支选择 **Actions → Release → Run workflow**。填写已审核的 `SHA256SUMS` 的 SHA-256 可以要求逐字节一致。重试不会覆盖已发布的附件。草稿或文件不匹配时会停止发布。
+
+## Desktop 首次启用回归
+
+在隔离配置中通过官方第三方插件入口安装带作用域的压缩包。分别测试全新安装和从 0.7.1 升级。「立即启用」后应只有一个「主机」入口和一个可选中继输入框。打开主机列表不得启动局域网监听或生成邀请。用模拟数据验证同一私有子网内的双 Desktop 配对、重启、添加临时中继、更新配对不重复授权，再关闭局域网验证自动恢复。确认远端设备不能分享本机。运行 `node scripts/e2e.js scripts/route-test.js scripts/desktop-session-test.js` 覆盖免中继网页扫码和仅中继的桌面内会话。另行验证原生安装和窗口。
+
+`npm test` 在独立进程测试本机鉴权、并发注册、断开与文件保护。npm 分发流程还使用 `.github/npm/check-desktop.mjs` 检查实际安装的主机入口和已编译客户端在桌面来源下的插槽注册。该检查使用模拟的 DSH 服务，桌面交互仍需单独验证。
 
 ## npm 分发
 

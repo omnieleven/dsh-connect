@@ -19,22 +19,34 @@ export function previewMode(storage) {
   const v = storage.getItem(PREVIEW);
   return previewModes.includes(v) ? v : "recent";
 }
+export const DESKTOP_STORE = "dsh.connect.desktop.devices.v1";
+// Only the selected session ID crosses the guest storage boundary. It is
+// removed with the pairing and is never reused by another device key.
+const sessionId = (id) =>
+  typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id);
 export const SHORTCUTS = "dsh.connect.shortcuts";
 export const modes = ["auto", "direct", "relay"];
 const validMode = (m) => modes.includes(m);
 const display = (host) => validate(host, "shortcut");
 export function parseLink(text) {
-  const url = new URL(text.trim());
+  const raw = text.trim();
+  if (raw.length > 6200) throw Error("invalid invitation");
+  if (raw.startsWith("dsh-connect:")) return parseInvitation(raw.slice(12));
+  if (/^[A-Za-z0-9_-]+$/.test(raw)) return parseInvitation(raw);
+  const url = new URL(raw);
   endpoint(url.origin, "web");
+  if (!["http:", "https:"].includes(url.protocol)) throw Error("invalid URL");
   if (url.username || url.password) throw Error("invalid URL");
   return parseInvitation(url.hash.slice(1));
 }
-export function readStore(storage, local) {
-  const rows = JSON.parse(storage.getItem(local ? SHORTCUTS : STORE) || "{}");
+export function readStore(storage, local, key = local ? SHORTCUTS : STORE) {
+  const rows = JSON.parse(storage.getItem(key) || "{}");
   const records = {};
   for (const value of Object.values(rows)) {
     try {
       const parsed = validate(value, local ? "shortcut" : "device");
+      if (key === DESKTOP_STORE && sessionId(value.selection))
+        parsed.selection = value.selection;
       records[parsed.host] = parsed;
     } catch {
       /* One damaged record must not hide all healthy pairings. */
@@ -57,6 +69,7 @@ export function selectHost(records, fragment, last) {
 export function createModel({
   storage,
   local = false,
+  allowLan = false,
   fragment = "",
   mode,
   connect,
@@ -66,11 +79,13 @@ export function createModel({
   onPreviewChange,
 }) {
   const subscribers = new Set();
-  const key = local ? SHORTCUTS : STORE;
+  const desktop = local && !!connect;
+  const key = desktop ? DESKTOP_STORE : local ? SHORTCUTS : STORE;
   let pending,
     records = {};
   let state = {
     local,
+    desktop,
     updated: false,
     hosts: [],
     phase: "idle",
@@ -92,7 +107,7 @@ export function createModel({
   }
   function refresh() {
     const previous = records;
-    records = readStore(storage, local);
+    records = readStore(storage, local && !desktop, key);
     const mode = local ? "off" : previewMode(storage);
     const reset = state.previewMode !== undefined && mode !== state.previewMode;
     const dropped =
@@ -111,9 +126,24 @@ export function createModel({
   }
   function storeRecord(host) {
     refresh();
-    const value = validate(host, local ? "shortcut" : "device");
+    const value = validate(host, "device");
+    const previous = records[host.host];
+    if (desktop && previous?.device === value.device && previous.selection)
+      value.selection = previous.selection;
     storage.setItem(key, JSON.stringify({ ...records, [host.host]: value }));
     refresh();
+  }
+  function remember(info, id) {
+    if (!desktop || !sessionId(id) || state.current?.host !== info.host) return;
+    try {
+      const saved = readStore(storage, false, key);
+      const record = saved[info.host];
+      if (record?.device !== info.device || record.selection === id) return;
+      record.selection = id;
+      storage.setItem(key, JSON.stringify(saved));
+    } catch {
+      // A position is optional. A failed write must never interrupt a chat.
+    }
   }
   function offline(message = "") {
     const retry =
@@ -131,7 +161,7 @@ export function createModel({
     });
   }
   function start(info, manual = false) {
-    if (local || !info || state.blocked) return;
+    if (!connect || !info || state.blocked) return;
     pending = undefined;
     disconnect();
     change({
@@ -146,29 +176,19 @@ export function createModel({
     connect(info, state.mode, manual);
   }
   function review(info) {
-    pending = validate(info);
-    change({ review: display(pending), message: "" });
-  }
-  function localLaunch(info, origin) {
-    const url = new URL(endpoint(origin, "web"));
-    url.searchParams.set("mode", state.mode);
-    if (info.invite) {
-      url.hash = btoa(
-        Array.from(new TextEncoder().encode(JSON.stringify(info)), (b) =>
-          String.fromCharCode(b),
-        ).join(""),
-      )
-        .replaceAll("+", "-")
-        .replaceAll("/", "_")
-        .replace(/=+$/, "");
-    } else url.hash = "host=" + info.host;
-    window.open(url.href, "_blank", "noopener,noreferrer");
-    try {
-      storeRecord(info);
-      change({ review: null, message: "launched" });
-    } catch {
-      change({ review: null, message: "saveRecord" });
+    const next = validate(info);
+    if (!allowLan && next.lan) {
+      if (!next.direct && !next.relay) throw Error("desktopOnly");
+      delete next.lan;
     }
+    pending = next;
+    const saved = records[next.host];
+    const renew =
+      next.canUpdate === 1 && saved?.device && saved.room === next.room;
+    change({
+      review: { ...display(pending), ...(renew && { renew: true }) },
+      message: "",
+    });
   }
   const api = {
     getSnapshot: () => state,
@@ -193,22 +213,32 @@ export function createModel({
     inspect(text) {
       review(parseLink(text));
     },
-    accept(origin) {
+    accept() {
       if (!pending || state.blocked) return;
       const info = pending;
       pending = undefined;
-      if (local) localLaunch(info, origin);
-      else start(info);
+      // A fresh code may update this host's paths. Re-read the local grant
+      // on confirmation, never from a QR or a UI snapshot.
+      if (state.review?.renew) {
+        try {
+          const saved = readStore(storage, false, key)[info.host];
+          if (!saved || saved.room !== info.room)
+            return change({ message: "unpaired", review: null });
+          info.prior = { device: saved.device, secret: saved.secret };
+        } catch {
+          return change({ message: "unreadable", review: null });
+        }
+      }
+      start(info);
     },
-    choose(id, origin) {
+    choose(id) {
       try {
         refresh();
       } catch {
         return change({ message: "unreadable" });
       }
       if (!Object.hasOwn(records, id)) return;
-      if (local) localLaunch(records[id], origin);
-      else start(records[id], true);
+      start(records[id], true);
     },
     mode(value) {
       if (!validMode(value) || state.blocked) return;
@@ -248,12 +278,12 @@ export function createModel({
       }
     },
     stop() {
-      if (local) return;
+      if (local && !desktop) return;
       // A browser can revoke storage access during an active session.
       // The user must still be able to disconnect.
       let message = "";
       try {
-        storage.setItem(LAST, "");
+        if (!local) storage.setItem(LAST, "");
       } catch {
         message = "saveStop";
       }
@@ -287,9 +317,10 @@ export function createModel({
       try {
         review(parseInvitation(hash));
         api.open();
-      } catch {
+      } catch (e) {
         change({
-          message: "invalidInvite",
+          message:
+            e.message === "desktopOnly" ? "desktopOnly" : "invalidInvite",
           review: null,
           open: true,
         });
@@ -312,9 +343,9 @@ export function createModel({
     try {
       refresh();
       last = storage.getItem(LAST);
-      const initial = validMode(mode)
-        ? mode
-        : (storage.getItem(MODE) ?? storage.getItem("mode"));
+      // An old deep link must never override a local transport restriction.
+      const saved = storage.getItem(MODE) ?? storage.getItem("mode");
+      const initial = validMode(saved) ? saved : mode;
       if (validMode(initial)) change({ mode: initial });
     } catch (error) {
       const message =
@@ -350,12 +381,13 @@ export function createModel({
   function authenticated(info) {
     storeRecord(info);
     change({ current: display(info) });
+    if (desktop) return records[info.host]?.selection;
   }
   function ready(route = state.route) {
     const hot = state.phase === "recovering";
     if (!hot && state.phase !== "loading") return;
     try {
-      storage.setItem(LAST, state.current.host);
+      if (!local) storage.setItem(LAST, state.current.host);
     } catch {}
     change({ phase: "connected", route, message: "", preview: null });
   }
@@ -384,6 +416,7 @@ export function createModel({
     refresh,
     resume,
     authenticated,
+    remember,
     ready,
     preview,
     expirePreview,

@@ -21,7 +21,12 @@ export function updateDevices(file, change) {
   }
 }
 export function acceptDevice(state, id, message) {
-  if (Object.hasOwn(state.allowed, id)) return true;
+  const known = Object.hasOwn(state.allowed, id);
+  // A new invitation may change the routes for an existing device. It
+  // must be current and single-use, and must never re-enable a revoked key.
+  if (message.renew === 1) {
+    if (!known) return false;
+  } else if (known) return true;
   if (
     !state.invite ||
     !Number.isSafeInteger(state.invite.until) ||
@@ -36,10 +41,11 @@ export function acceptDevice(state, id, message) {
     )
   )
     return false;
-  state.allowed[id] = {
-    name: String(message.name || "Browser").slice(0, 70),
-    since: new Date().toISOString(),
-  };
+  if (!known)
+    state.allowed[id] = {
+      name: String(message.name || "Browser").slice(0, 70),
+      since: new Date().toISOString(),
+    };
   delete state.invite;
   return true;
 }

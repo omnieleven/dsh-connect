@@ -44,6 +44,7 @@ const source = new Set([
   ".github/npm/README.md.in",
   ".github/npm/README.zh-CN.md.in",
   ".github/npm/bundle.py",
+  ".github/npm/check-desktop.mjs",
   ".github/npm/cordis.patch.yml",
   ".github/npm/entry.js",
   ".github/npm/manage.js",

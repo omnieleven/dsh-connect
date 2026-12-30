@@ -1,6 +1,8 @@
 // Read-only checks, including Chromium's native installability diagnostics.
 // Emulated insets and an iOS standalone flag exercise the CSS, not a device.
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import QR from "qrcode";
 import { chromium } from "playwright-core";
 import { browserExecutable, mobile, dir, hostConfig } from "./browser.js";
 const origin = process.env.TEST_CLIENT || hostConfig(dir).url;
@@ -78,11 +80,11 @@ try {
   await lang.selectOption("");
   await waitForLanguage("en");
   await page.goto(origin + "/#invalid-invite");
-  await settings.getByText(/Invalid invite/).waitFor({ timeout: 5000 });
+  await settings.getByText(/Invalid invitation/).waitFor({ timeout: 5000 });
   const other = await context.newPage();
   await other.goto(origin);
   await other.locator(".dsc-language select").selectOption("zh");
-  await settings.getByText(/邀请链接无效/).waitFor({ timeout: 5000 });
+  await settings.getByText(/邀请无效/).waitFor({ timeout: 5000 });
   await other.close();
   await page.keyboard.press("Escape");
   await lang.selectOption("en");
@@ -104,6 +106,112 @@ try {
   await page.reload();
   await waitForLanguage("en");
   assert(await page.locator("html[data-connect-app]").count());
+  // A camera stream made from local test pixels exercises the ordinary QR
+  // decoder, including the iOS path without BarcodeDetector. No host access.
+  await home.click();
+  const secret = randomBytes(32).toString("hex");
+  const privateCode =
+    "dsh-relay:" +
+    Buffer.from(
+      JSON.stringify({
+        type: "relay-registration",
+        relay: origin,
+        token: secret,
+      }),
+    ).toString("base64url");
+  const input = settings.locator("textarea");
+  await input.fill(privateCode);
+  await settings.getByText(/private relay setup code/).waitFor();
+  assert.equal(await input.inputValue(), "");
+  assert(!(await settings.innerHTML()).includes(secret));
+  const code =
+    "dsh-connect:" +
+    Buffer.from(
+      JSON.stringify({
+        host: randomBytes(32).toString("hex"),
+        room: randomBytes(16).toString("hex"),
+        name: "Fixture QR",
+        relay: origin,
+        invite: randomBytes(32).toString("hex"),
+      }),
+    ).toString("base64url");
+  const qr = await QR.toBuffer(code, { width: 480 });
+  await settings
+    .locator("input[type=file]")
+    .setInputFiles({ name: "code.png", mimeType: "image/png", buffer: qr });
+  await settings.getByText("Fixture QR").waitFor({ timeout: 6500 });
+  assert.equal(
+    await settings.getByRole("combobox", { name: "Connection" }).count(),
+    0,
+  );
+  assert(!(await settings.innerText().then((v) => v.includes(code))));
+  await settings.getByRole("button", { name: "Cancel" }).click();
+  // Small code in a full desktop screenshot. Use integral modules like the
+  // host's invitation dialog and require recognition even with margins.
+  const still = await page.evaluate(
+    async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const panel = document.createElement("canvas");
+      panel.width = 1920;
+      panel.height = 1200;
+      const ctx = panel.getContext("2d");
+      ctx.fillStyle = "#ccc";
+      ctx.fillRect(0, 0, panel.width, panel.height);
+      ctx.drawImage(
+        img,
+        Math.round((panel.width - img.width) / 2),
+        Math.round((panel.height - img.height) / 2),
+      );
+      return panel.toDataURL().split(",")[1];
+    },
+    "data:image/png;base64," +
+      (await QR.toBuffer(code, { scale: 3, margin: 4 })).toString("base64"),
+  );
+  await settings
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "screenshot.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(still, "base64"),
+    });
+  await settings.getByText("Fixture QR").waitFor({ timeout: 9000 });
+  await settings.getByRole("button", { name: "Cancel" }).click();
+  await page.evaluate(
+    async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const frame = document.createElement("canvas");
+      frame.width = frame.height = 480;
+      window.cameraCalls = 0;
+      navigator.mediaDevices.getUserMedia = async () => {
+        window.cameraCalls++;
+        const stream = frame.captureStream(5);
+        window.cameraTrack = stream.getVideoTracks()[0];
+        frame.getContext("2d").drawImage(img, 0, 0);
+        return stream;
+      };
+    },
+    "data:image/png;base64," + qr.toString("base64"),
+  );
+  assert.equal(await page.evaluate(() => window.cameraCalls), 0);
+  await settings.getByRole("button", { name: "Scan QR code" }).click();
+  await settings.getByText("Fixture QR").waitFor({ timeout: 10000 });
+  assert.deepEqual(
+    await page.evaluate(() => [
+      window.cameraCalls,
+      window.cameraTrack.readyState,
+      localStorage.getItem("dsh.connect.v1"),
+    ]),
+    [1, "ended", null],
+  );
+  await page.keyboard.press("Escape");
+  await settings.waitFor({ state: "hidden" });
+  console.log(
+    "File and camera QR verification stayed local. Camera stopped and no socket opened before consent.",
+  );
   const bounds = await page.evaluate(() => {
     const node = [...document.querySelectorAll("#root *")].find(
       (e) => getComputedStyle(e).display === "grid",
@@ -115,11 +223,16 @@ try {
   await home.tap();
   await settings.waitFor();
   assert.equal(await page.locator(".dsc-install").count(), 0);
+  assert.equal(
+    await settings.locator("select, input[type=password]").count(),
+    0,
+  );
+  assert.equal(await settings.locator("textarea").count(), 1);
   await page
-    .getByRole("textbox", { name: "Invite link" })
+    .getByRole("textbox", { name: "Invite code or link" })
     .fill("not an invitation");
   await page.getByRole("button", { name: "Next" }).click();
-  await settings.getByText(/Paste the full invite/).waitFor();
+  await settings.getByText(/Paste the full invitation/).waitFor();
   await cdp.send("Emulation.setSafeAreaInsetsOverride", {
     insets: { top: 0, bottom: 0, left: 0, right: 0 },
   });

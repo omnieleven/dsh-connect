@@ -100,7 +100,8 @@ try {
     true,
   );
   await page.locator("[data-sidebar-opener]").first().tap();
-  await page.locator(".dsc-side-list").waitFor();
+  await page.locator("[data-connect-trigger=sidebar]").waitFor();
+  assert.equal(await page.locator(".dsc-side-list").count(), 0);
   await page.locator("[data-connect-trigger=sidebar]").tap();
   await page.locator("[data-connect-settings]").waitFor();
   await page.keyboard.press("Escape");
@@ -122,7 +123,7 @@ try {
     { timeout: 5000 },
   );
   await page.setViewportSize(mobile.viewport);
-  await page.locator('textarea[aria-label="邀请链接"]').fill(url);
+  await page.locator('textarea[aria-label="配对码或邀请链接"]').fill(url);
   await page.getByRole("button", { name: "下一步" }).click();
   assert.deepEqual(sockets, []);
   await page.locator("#dsc-confirm").click();
@@ -151,7 +152,9 @@ try {
   await openHosts(app);
   console.log("phone sidebar opens native host picker");
   await app.getByRole("button", { name: "添加主机", exact: true }).click();
-  await app.locator('textarea[aria-label="邀请链接"]').fill(issue(other));
+  await app
+    .locator('textarea[aria-label="配对码或邀请链接"]')
+    .fill(issue(other));
   await app.getByRole("button", { name: "下一步" }).click();
   await app.locator("#dsc-confirm").click();
   await page.waitForFunction(
@@ -201,10 +204,8 @@ try {
     assert(sockets.includes(new URL(hostConfig(other).direct).origin));
   }
   console.log("paired two hosts from native UI");
-  await app
-    .locator('[data-connect-trigger="hero"]')
-    .first()
-    .click({ timeout: 10000 });
+  assert.equal(await app.locator("[data-connect-trigger]").count(), 1);
+  await openHosts(app);
   await app.locator(".dsc-choose:enabled").first().click();
   await app.getByRole("button", { name: "确认切换" }).click();
   await page.waitForFunction(

@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 BASE = Path(__file__).resolve().parent
 RUNTIME = (
-    "admin.js", "channel.js", "devices.js", "history.js", "manage.js",
+    "admin.js", "channel.js", "devices.js", "history.js", "host-config.js", "lan.js", "manage.js",
     "plugin.js", "dist/plugin-ui.js", "scripts/cli.js", "ui/config.js",
 )
 DOCS = ("LICENSE", "SECURITY.md", "SECURITY.zh-CN.md", "THIRD_PARTY_NOTICES.txt")
@@ -64,13 +64,24 @@ def build(repo, tag, assets, output):
         "bugs": {"url": url + "/issues"},
         "engines": {**pkg["engines"], "dsh": "0.3.0-rc.5 || 0.4.0-rc.1"},
         "main": "./plugin/entry.js",
-        "exports": {".": "./plugin/entry.js", "./package.json": "./package.json"},
+        "exports": {
+            ".": "./plugin/entry.js", "./package.json": "./package.json",
+            "./locale/*.json": "./locale/*.json",
+        },
         "dsh": {"bundle": {"patch": "./cordis.patch.yml"}},
         "dependencies": pkg["dependencies"],
         "publishConfig": {"access": "public"},
     }
     files = {
         "package.json": encode(manifest),
+        "locale/en.json": encode({"meta": {
+            "title": "DSH Connect",
+            "description": "Connect to another DSH host or share this computer with trusted devices. Direct and relay connections are end-to-end encrypted.",
+        }}),
+        "locale/zh.json": encode({"meta": {
+            "title": "DSH Connect",
+            "description": "连接其他 DSH 主机，或与可信设备共享这台电脑。直连和中继均使用端到端加密。",
+        }}),
         "plugin/package.json": encode({
             "name": pkg["name"], "version": version, "private": True,
             "type": "module", "main": "./entry.js",
@@ -83,6 +94,12 @@ def build(repo, tag, assets, output):
         **{"plugin/" + key: raw[key] for key in RUNTIME},
         **{key: raw[key] for key in DOCS},
     }
+    # Keep DSH's registration ID stable while binding Plugin Manager's
+    # settings and activation slots to the actual scoped package name.
+    client = "plugin/dist/plugin-ui.js"
+    marker = b'"__DSH_CONNECT_NPM_PACKAGE__"'
+    require(files[client].count(marker) == 1, "Missing or ambiguous npm slot marker")
+    files[client] = files[client].replace(marker, json.dumps(name).encode())
     manage = '${DSH_HOME:-$HOME/.dsh}/profiles/web/node_modules/' + name + '/manage.js'
     for filename in ("README.md", "README.zh-CN.md"):
         doc = (BASE / (filename + ".in")).read_text(encoding="utf-8")

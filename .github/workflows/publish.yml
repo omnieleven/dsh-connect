@@ -86,6 +86,10 @@ jobs:
       matrix:
         dsh: ['0.4.0-rc.1', '0.3.0-rc.5']
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/npm
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24.22.3'
@@ -115,6 +119,7 @@ jobs:
           dsh web --dump-config > resolved.yml
           test "$(grep -c '^- id: dsh-connect$' resolved.yml)" = 1
           node "$profile/node_modules/$package/manage.js" --help
+          node .github/npm/check-desktop.mjs "$profile/node_modules/$package"
           dsh plugin --profile web remove "$package"
           jq -e --arg p "$package" '.dsh.profile.bundles | index($p) == null' "$profile/package.json"
           cmp before.yml "$profile/cordis.patch.yml"

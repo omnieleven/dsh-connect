@@ -3,6 +3,8 @@
 import { spawn, execFileSync } from "node:child_process";
 import {
   appendFileSync,
+  copyFileSync,
+  writeFileSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -17,7 +19,12 @@ import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 const sessionTest = "scripts/session-test.js";
+const desktopTest = "scripts/desktop-session-test.js";
+const languageTest = "scripts/language-test.js";
+const routeTest = "scripts/route-test.js";
 const suite = [
+  routeTest,
+  desktopTest,
   sessionTest,
   "scripts/app-test.js",
   "scripts/resume-test.js",
@@ -26,7 +33,7 @@ const suite = [
   "integration.js",
   "scripts/lifecycle-test.js",
   "rtc-smoke.js",
-  "scripts/language-test.js",
+  languageTest,
   "scripts/library-test.js",
   "scripts/reading-test.js",
   "scripts/paging-test.js",
@@ -87,8 +94,8 @@ function terminate() {
 }
 process.once("SIGTERM", terminate);
 process.once("SIGINT", terminate);
-async function fixture(label, direct, model) {
-  const dir = join(root, label);
+async function fixture(label, direct, model, app, directOnly = false) {
+  const dir = join(root, app ? label + "-app" : label);
   const relay = await freePort();
   const cfg = {
     ...env,
@@ -106,11 +113,39 @@ async function fixture(label, direct, model) {
   const origin = "http://127.0.0.1:" + relay;
   const manage = (...args) =>
     execFileSync(process.execPath, ["manage.js", ...args], { env: cfg });
-  manage("init", origin, label);
+  if (directOnly) {
+    cfg.DIRECT_PORT = await freePort();
+    manage(
+      "init",
+      "--direct",
+      "ws://127.0.0.1:" + cfg.DIRECT_PORT + "/",
+      label,
+    );
+  } else if (app) {
+    manage("init", "--relay", origin, label);
+    manage("set", "rtc", "off");
+  } else manage("init", origin, label);
   if (model) {
     cfg.CONNECT_TEST_FIXTURE = "1";
     cfg.CONNECT_TEST_HOST = label;
-    const plugin = join(import.meta.dirname, "session-model.js");
+    if (app) {
+      cfg.CONNECT_TEST_TRACE = join(dir, "test-trace");
+      mkdirSync(cfg.CONNECT_TEST_TRACE);
+    }
+    // Give the fixture its own package. Otherwise DSH can discover the
+    // checkout's client entry before the plugin under test is even loaded.
+    const fixture = join(dir, "provider");
+    mkdirSync(fixture);
+    const plugin = join(fixture, "model.mjs");
+    copyFileSync(join(import.meta.dirname, "session-model.js"), plugin);
+    writeFileSync(
+      join(fixture, "package.json"),
+      JSON.stringify({
+        name: "dsh-local-test-model",
+        private: true,
+        type: "module",
+      }),
+    );
     appendFileSync(
       join(dir, "plugin.yml"),
       [
@@ -129,15 +164,21 @@ async function fixture(label, direct, model) {
     cfg.DIRECT_PORT = await freePort();
     manage("set", "direct", "ws://127.0.0.1:" + cfg.DIRECT_PORT + "/");
   }
-  const server = start("server.js", { ...cfg, PORT: relay });
+  const server = !directOnly && start("server.js", { ...cfg, PORT: relay });
   const log = join(dir, "web.log");
   const fd = openSync(log, "w", 0o600);
   const host = start("start.js", cfg, fd);
   closeSync(fd);
   for (let i = 0; i < 300; i++) {
-    if (!processes.has(host) || !processes.has(server))
+    if (!processes.has(host) || (server && !processes.has(server)))
       throw Error("Fixture exited. Check DSH_BIN, Node.js and DSH versions.");
     const s = readFileSync(log, "utf8");
+    if (
+      directOnly &&
+      s.includes("?token=") &&
+      s.includes("DSH Connect · direct")
+    )
+      return cfg;
     if (/DSH Connect · (online|已上线)/.test(s) && s.includes("?token=")) {
       const r = await fetch(origin + "/health");
       assert.deepEqual(await r.json(), { protocol: 1 });
@@ -150,10 +191,10 @@ async function fixture(label, direct, model) {
     "Timed out waiting for DSH. Check DSH_BIN and the supported release list.",
   );
 }
-async function run(scripts, model) {
+async function run(scripts, model, app = false) {
   if (!scripts.length) return;
-  const a = await fixture(model ? "Mobile" : "Studio", false, model);
-  const b = await fixture(model ? "Office" : "Laptop", true, model);
+  const a = await fixture(model ? "Mobile" : "Studio", false, model, app);
+  const b = await fixture(model ? "Office" : "Laptop", !app, model, app);
   const testEnv = {
     ...a,
     TEST_WEB_MODE: process.env.TEST_WEB_MODE || "standalone",
@@ -169,10 +210,18 @@ async function run(scripts, model) {
     ...(process.env.SECOND_DSH_BIN ? { MIXED_DSH: "1" } : {}),
   };
   for (const script of scripts) {
-    const child = start(script, testEnv);
+    // DSH persists an explicit locale on the host. Run that UI test on
+    // its own profile so a later Chinese client still follows the browser.
+    const host =
+      script === languageTest
+        ? await fixture("Language", false, false, false)
+        : script === routeTest
+          ? await fixture("Direct", false, false, false, true)
+          : a;
+    const child = start(script, { ...testEnv, ...host });
     const [status] = await once(child, "exit");
     assert.equal(status, 0, script + " failed");
-    for (const cfg of [a, b]) {
+    for (const cfg of [host, b]) {
       const devices = JSON.parse(
         readFileSync(join(cfg.CONNECT_DIR, "devices.json")),
       );
@@ -189,10 +238,13 @@ try {
   // Keep the synthetic model and the conversations it creates out of every
   // other test, including tests of an unconfigured DSH account.
   await run(
-    tests.filter((name) => name !== sessionTest),
+    tests.filter((name) => name !== sessionTest && name !== desktopTest),
     false,
   );
   if (tests.includes(sessionTest)) await run([sessionTest], true);
+  // Both in-app participants must run the verified 0.4 build. Do not inherit
+  // the optional older Web compatibility fixture on the other side.
+  if (tests.includes(desktopTest)) await run([desktopTest], true, true);
 } finally {
   const done = Array.from(processes, (child) => once(child, "exit"));
   terminate();
