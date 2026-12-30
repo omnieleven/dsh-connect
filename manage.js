@@ -2,6 +2,7 @@ import { updateDevices } from "./devices.js";
 import {
   endpoint,
   relayAddress,
+  relayAccessAddress,
   relayPrefix,
   parseRelayCode,
 } from "./ui/config.js";
@@ -12,6 +13,7 @@ import QR from "qrcode";
 import { hostName, localHost, newHost, writeNewHost } from "./host-config.js";
 import path from "node:path";
 import { text, configDir as dir, report, help } from "./scripts/cli.js";
+import { connectDesktop, copyAddress } from "./scripts/provision.js";
 
 process.umask(0o077);
 const [, , action, arg, extra] = process.argv;
@@ -31,6 +33,7 @@ function invalid(en, zh) {
 }
 function name(value) {
   try {
+    if (/dsh-(?:relay|connect):/i.test(value)) throw Error();
     return hostName(value);
   } catch {
     invalid(
@@ -49,12 +52,32 @@ function address(value, field) {
     );
   }
 }
-function createHost() {
+async function createHost() {
   if (fs.existsSync(db) || fs.existsSync(server))
     invalid(
       "Incomplete host directory. Restore the missing host.json before continuing.",
       "主机目录不完整。请先恢复缺失的 host.json。",
     );
+  if (arg === "--relay-address") {
+    // Do not accept private URIs as argv, in shell history or echoed input.
+    let settings;
+    try {
+      if (process.stdin.isTTY || process.argv.length > 5) throw Error();
+      let raw = "";
+      for await (const chunk of process.stdin) {
+        if (chunk.length + raw.length > 5120) throw Error();
+        raw += chunk.toString("utf8");
+      }
+      settings = parseRelayCode(raw.trim());
+    } catch {
+      invalid(
+        "Pipe one verified private relay address to standard input.",
+        "请通过标准输入传入一条已核对的私有中继接入地址。",
+      );
+    }
+    writeNewHost(dir, newHost({ ...settings, name: name(extra ?? "DSH") }));
+    return;
+  }
   if (arg === "--direct") {
     writeNewHost(
       dir,
@@ -139,10 +162,24 @@ async function run() {
   if (!action || ["--help", "help", "-h"].includes(action))
     return console.log(help());
   if (
-    !["init", "set", "invite", "list", "revoke", "relay-code"].includes(action)
+    ![
+      "init",
+      "set",
+      "invite",
+      "list",
+      "revoke",
+      "relay-code",
+      "relay-address",
+      "connect-desktop",
+    ].includes(action)
   )
     throw new UsageError(help());
-  if (action === "init" && !fs.existsSync(file)) createHost();
+  if (action === "init" && arg === "--relay-address" && fs.existsSync(file))
+    invalid(
+      "This host already exists. Keep its identity and edit the relay in Desktop.",
+      "主机已存在。请保留原身份，在桌面插件设置中修改中继。",
+    );
+  if (action === "init" && !fs.existsSync(file)) await createHost();
   if (!fs.existsSync(file) || !fs.existsSync(db))
     invalid(
       "Run node manage.js init or check CONNECT_DIR.",
@@ -153,19 +190,54 @@ async function run() {
     if (action === "set") update(cfg);
     if (!fs.existsSync(patch) || action === "init") writePatch();
     console.log(cfg.name, relayAddress(cfg) || cfg.direct || "", cfg.url || "");
-  } else if (action === "relay-code") {
+  } else if (
+    action === "relay-code" ||
+    action === "relay-address" ||
+    action === "connect-desktop"
+  ) {
+    const copy = arg === "--copy" && action === "relay-address";
+    const link = action === "connect-desktop";
     // The owner must explicitly pipe this to a private destination. Standard
     // setup, invitations, deployment logs and command arguments never print it.
     if (
-      process.stdout.isTTY ||
-      arg ||
+      (process.stdout.isTTY && !copy && !link) ||
+      process.argv.length !== (copy ? 4 : 3) ||
       process.env.DIRECT_ONLY === "1" ||
       !relayAddress(cfg)
     )
       invalid(
-        "Requires a relay. Pipe the private setup code to a clipboard or private file.",
-        "需要已配置的中继。请将私有配置码通过管道传入剪贴板或私有文件。",
+        "Requires a configured relay. Use relay-address --copy or pipe the output to a private destination.",
+        "请先配置中继。使用 relay-address --copy 或通过管道将输出存入私有位置。",
       );
+    if (link) {
+      if (!connectDesktop(cfg, text("This computer", "本机")))
+        invalid(
+          "No unconfigured Desktop plugin found. Existing profiles were left unchanged. Use the private relay address in Settings.",
+          "未找到尚未配置的桌面插件，已有配置未变。可在设置中粘贴私有接入地址。",
+        );
+      return console.log(
+        text(
+          "Desktop connected. Restart DSH Desktop to load the host.",
+          "已配置桌面插件。请重启 DSH Desktop 加载主机。",
+        ),
+      );
+    }
+    if (action === "relay-address") {
+      const access = relayAccessAddress(cfg);
+      parseRelayCode(access);
+      if (!copy) return process.stdout.write(access + "\n");
+      if (!(await copyAddress(access)))
+        invalid(
+          "Clipboard unavailable. Pipe relay-address to a private file.",
+          "剪贴板不可用，请通过管道将 relay-address 输出存入私有文件。",
+        );
+      return console.log(
+        text(
+          "Copied the private relay address. Clear the clipboard after use.",
+          "已复制私有接入地址，用后请清空剪贴板。",
+        ),
+      );
+    }
     const payload = {
       type: "relay-registration",
       relay: relayAddress(cfg),

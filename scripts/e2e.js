@@ -44,7 +44,7 @@ const upgrade = args[0] === "--web-archive";
 if (upgrade)
   assert(
     args.length === 3 && args[1] && args[2],
-    "Pass the 0.7.0 or 0.7.2 Web ZIP and candidate release directory",
+    "Pass the 0.7.0, 0.7.2 or 0.7.3 Web ZIP and candidate release directory",
   );
 const selected = upgrade ? [sessionTest] : args;
 for (const name of selected)

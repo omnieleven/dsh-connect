@@ -5,6 +5,10 @@ import { resolve, relative, isAbsolute, sep } from "node:path";
 import { createHash } from "node:crypto";
 
 const patterns = [
+  [
+    "private relay address",
+    /\bdsh-relay:(?:[\w-]{36,}|\/\/[^#\s]+#[a-f0-9]{64})/i,
+  ],
   ["private key", /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/],
   [
     "credential",
@@ -86,7 +90,7 @@ const hosts = (s) =>
   ].sort();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const privateName =
-  /(?:^|\/)(?:\.private|\.env(?:\..+)?|\.dev\.vars.*|\.cloudflare|node_modules|\.npmrc|preview\.js|host\.json|devices\.json.*|server\.json|plugin\.yml|pair\.png|invite\.txt|\.wrangler|\.git|playwright-report|test-results)(?:$|\/)|\.(?:key|pfx|pem|p12|log|sqlite|db|map|tgz|zip|gz|tar|pdf|heic|jpe?g|webp|gif|mov|mp4|woff2?|wasm)$/i;
+  /(?:^|\/)(?:\.private|\.env(?:\..+)?|\.dev\.vars.*|\.cloudflare|node_modules|\.npmrc|preview\.js|host\.json|devices\.json.*|server\.json|plugin\.yml|pair\.png|invite\.txt|relay-(?:access|address)\.txt|\.wrangler|\.git|playwright-report|test-results)(?:$|\/)|\.(?:key|pfx|pem|p12|log|sqlite|db|map|tgz|zip|gz|tar|pdf|heic|jpe?g|webp|gif|mov|mp4|woff2?|wasm)$/i;
 export const fail = (why, file) => {
   throw Error(why + (file ? " in " + file : ""));
 };

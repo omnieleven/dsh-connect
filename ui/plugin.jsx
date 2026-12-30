@@ -550,7 +550,10 @@ function Review({ state, api, t }) {
   );
 }
 function privateSetup(value) {
-  return value.includes(relayPrefix) || /^[a-f0-9]{64}$/i.test(value.trim());
+  return (
+    value.toLowerCase().includes(relayPrefix) ||
+    /^[a-f0-9]{64}$/i.test(value.trim())
+  );
 }
 function Hosts({ api, state, pair, setAdding, share, t }) {
   const [text, setText] = useState("");
@@ -823,7 +826,25 @@ function Activation({ onOpenDetails }) {
   return null;
 }
 
-// Keep the long-lived registration credential out of URLs, controlled
+async function ownerRequest(headers = {}, body) {
+  const r = await fetch("/__connect", {
+    method: "POST",
+    headers: {
+      "x-connect-local": "1",
+      ...headers,
+    },
+    body,
+    cache: "no-store",
+    redirect: "error",
+  });
+  if (!r.ok)
+    throw Error(
+      [401, 403].includes(r.status) ? "ownerLogin" : "hostUnavailable",
+    );
+  return r.json();
+}
+
+// Keep the long-lived registration credential out of HTTP URLs, controlled
 // inputs, browser storage, and the device pairing API.
 function ConnectionSettings({ data, load, busy, t }) {
   const { host, connection } = data;
@@ -838,6 +859,7 @@ function ConnectionSettings({ data, load, busy, t }) {
   const [relay, setRelay] = useState(connection?.relay || "");
   const [newKey, setNewKey] = useState(false);
   const [provisioned, setProvisioned] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [review, setReview] = useState(false);
   const [error, setError] = useState(data.error);
   const [notice, setNotice] = useState(data.notice);
@@ -868,6 +890,43 @@ function ConnectionSettings({ data, load, busy, t }) {
   function edit() {
     setError("");
     setNotice("");
+    setCopying(false);
+  }
+  async function prepareCopy() {
+    if (locked || changed || !connection?.relay) return;
+    edit();
+    const pending = {};
+    setCopying(pending);
+    // A hot upgrade can restart the owner route while Settings remains
+    // mounted. Get the current revision *before* consent, never retry a copy.
+    try {
+      const fresh = await ownerRequest();
+      if (
+        !fresh.connection?.revision ||
+        fresh.connection.managed ||
+        fresh.host?.publicKey !== host.publicKey ||
+        fresh.host.url !== host.url ||
+        fresh.connection.relay !== connection.relay
+      ) {
+        setCopying(false);
+        setError("staleSettings");
+        await load();
+        return;
+      }
+      setCopying((state) =>
+        state === pending ? { revision: fresh.connection.revision } : state,
+      );
+    } catch {
+      setCopying(false);
+      setError("hostUnavailable");
+    }
+  }
+  async function copyRelay() {
+    if (locked || changed || !connection?.relay || !copying?.revision) return;
+    setCopying(false);
+    const result = await load({ "x-connect-copy-relay": copying.revision });
+    if (result?.relayCopied) setNotice("relayCopied");
+    else if (result) setError(result.error || "copyRelayFailed");
   }
   function address(value) {
     edit();
@@ -882,7 +941,7 @@ function ConnectionSettings({ data, load, busy, t }) {
         const code = parseRelayCode(raw);
         imported.current = code.token;
         setRelay(code.relay);
-        setUrl(code.url || host?.url || "");
+        setUrl(code.url);
         setNewKey(true);
         setProvisioned(true);
         setNotice("codeLoaded");
@@ -895,14 +954,14 @@ function ConnectionSettings({ data, load, busy, t }) {
     if (
       privateSetup(raw) ||
       raw.includes("#") ||
-      raw.startsWith("dsh-connect:") ||
+      raw.toLowerCase().startsWith("dsh-connect:") ||
       raw.includes("?") ||
       raw.includes("@")
     ) {
       setError("addressOnly");
       return;
     }
-    setRelay(value);
+    setRelay(raw);
   }
   function cancelPending() {
     if (!operation.current) return;
@@ -1026,6 +1085,7 @@ function ConnectionSettings({ data, load, busy, t }) {
       data-connect-setup={existing ? undefined : "desktop"}
       data-connect-connection={existing ? "desktop" : undefined}
       onSubmit={(e) => (review ? e.preventDefault() : save(e))}
+      noValidate
       autoComplete="off"
       aria-busy={busy}
     >
@@ -1042,7 +1102,13 @@ function ConnectionSettings({ data, load, busy, t }) {
             </a>
           )}
         </div>
-        <p>{t("setupIntro")}</p>
+        <p>
+          {t(
+            connection?.relay && !managed && !changed
+              ? "relayConfigured"
+              : "setupIntro",
+          )}
+        </p>
       </div>
       <label>
         <input
@@ -1057,21 +1123,27 @@ function ConnectionSettings({ data, load, busy, t }) {
           placeholder={t("relayPlaceholder")}
           value={relay}
           disabled={locked}
+          onDrop={(e) => {
+            e.preventDefault();
+            if (!locked) address(e.dataTransfer.getData("text/plain"));
+          }}
           onPaste={(e) => {
             const text = e.clipboardData.getData("text").trim();
             if (
               privateSetup(text) ||
-              text.startsWith("dsh-connect:") ||
+              text.toLowerCase().startsWith("dsh-connect:") ||
               /[?#@]/.test(text)
             ) {
               e.preventDefault();
-              address(text);
+              if (!locked) address(text);
             }
           }}
           onChange={(e) => address(e.target.value)}
         />
       </label>
-      {required && keyField}
+      {!managed && required && !newKey && !error && (
+        <small role="status">{t("needAccess")}</small>
+      )}
       {managed ? (
         <small>{t("managedRelay")}</small>
       ) : (
@@ -1122,85 +1194,142 @@ function ConnectionSettings({ data, load, busy, t }) {
               {newKey && <p>{t("privateToken")}</p>}
             </div>
           ) : (
-            <details className="dsc-options">
+            <details
+              className="dsc-options"
+              onToggle={(e) => {
+                if (!e.currentTarget.open) setCopying(false);
+              }}
+            >
               <summary>{t("moreSettings")}</summary>
               <div className="dsc-stack">
-                <label>
-                  {t("setupName")}
-                  <input
-                    maxLength={100}
-                    value={name}
-                    disabled={locked}
-                    onChange={(e) => {
-                      edit();
-                      setName(e.target.value);
-                    }}
-                  />
-                </label>
-                {!required && keyField}
-                {host?.url && !provisioned && (
-                  <label>
-                    {t("setupUrl")}
-                    <input
-                      type="url"
-                      inputMode="url"
-                      maxLength={1024}
-                      spellCheck={false}
-                      autoCapitalize="none"
-                      aria-label={t("setupUrl")}
-                      value={url}
+                {connection?.relay &&
+                  !changed &&
+                  (copying ? (
+                    <div className="dsc-confirm">
+                      <p>{t("copyRelayWarning")}</p>
+                      <div className="dsc-row">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setCopying(false)}
+                        >
+                          {t("cancel")}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="primary"
+                          disabled={locked || !copying.revision}
+                          onClick={copyRelay}
+                        >
+                          {t("confirmCopyRelay")}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
                       disabled={locked}
-                      onChange={(e) => {
-                        edit();
-                        setUrl(e.target.value);
-                      }}
-                    />
-                    <small>{t("webHint")}</small>
-                  </label>
+                      icon={<IconCopyOutlineRegular size={16} />}
+                      onClick={prepareCopy}
+                    >
+                      {t("copyRelay")}
+                    </Button>
+                  ))}
+                {!copying && (
+                  <>
+                    <label>
+                      {t("setupName")}
+                      <input
+                        maxLength={100}
+                        value={name}
+                        disabled={locked}
+                        onChange={(e) => {
+                          edit();
+                          if (privateSetup(e.target.value))
+                            setError("badRelayCode");
+                          else setName(e.target.value);
+                        }}
+                      />
+                    </label>
+                    {keyField}
+                    {(!!host?.url || !!plan?.relay) && !provisioned && (
+                      <label>
+                        {t("setupUrl")}
+                        <input
+                          type="url"
+                          inputMode="url"
+                          maxLength={1024}
+                          spellCheck={false}
+                          autoCapitalize="none"
+                          aria-label={t("setupUrl")}
+                          value={url}
+                          disabled={locked}
+                          onChange={(e) => {
+                            edit();
+                            if (
+                              privateSetup(e.target.value) ||
+                              /[?#@]/.test(e.target.value)
+                            )
+                              setError("addressOnly");
+                            else setUrl(e.target.value);
+                          }}
+                        />
+                        <small>{t("webHint")}</small>
+                      </label>
+                    )}
+                    {!existing && <small>{t("existingHost")}</small>}
+                  </>
                 )}
-                {!existing && <small>{t("existingHost")}</small>}
               </div>
             </details>
           )}
           {error && <p role="alert">{t(error)}</p>}
-          <div className="dsc-row">
-            {notice && <small role="status">{t(notice)}</small>}
-            {((existing && changed) ||
-              review ||
-              operation.current ||
-              error ||
-              provisioned) && (
-              <Button type="button" variant="outline" onClick={reset}>
-                {t("cancel")}
-              </Button>
-            )}
-            {review ? (
-              <Button
-                key="confirm"
-                type="button"
-                variant="primary"
-                disabled={busy}
-                onClick={save}
-              >
-                {t(existing ? "confirmChanges" : "saveConnect")}
-              </Button>
-            ) : (
-              <Button
-                key="edit"
-                type="submit"
-                variant={existing && !changed ? "outline" : "primary"}
-                disabled={!changed || busy || (!existing && !fields.relay)}
-              >
-                {t(
-                  operation.current
-                    ? "verifying"
-                    : confirm
-                      ? "reviewConnection"
-                      : "saveChanges",
-                )}
-              </Button>
-            )}
-          </div>
+          {!copying && (
+            <div className="dsc-row">
+              {notice && <small role="status">{t(notice)}</small>}
+              {((existing && changed) ||
+                review ||
+                operation.current ||
+                error ||
+                provisioned) && (
+                <Button type="button" variant="outline" onClick={reset}>
+                  {t("cancel")}
+                </Button>
+              )}
+              {review ? (
+                <Button
+                  key="confirm"
+                  type="button"
+                  variant="primary"
+                  disabled={busy}
+                  onClick={save}
+                >
+                  {t(existing ? "confirmChanges" : "saveConnect")}
+                </Button>
+              ) : (
+                <Button
+                  key="edit"
+                  type="submit"
+                  variant={existing && !changed ? "outline" : "primary"}
+                  disabled={
+                    !changed ||
+                    busy ||
+                    (!existing && !fields.relay) ||
+                    (required && !newKey)
+                  }
+                >
+                  {t(
+                    operation.current
+                      ? "verifying"
+                      : confirm
+                        ? "reviewConnection"
+                        : "saveChanges",
+                  )}
+                </Button>
+              )}
+            </div>
+          )}
         </>
       )}
     </form>
@@ -1592,22 +1721,13 @@ function Sharing({ embedded = false, pairing = false, onBack, t }) {
       let result;
       for (;;) {
         try {
-          const r = await fetch("/__connect", {
-            method: "POST",
-            headers: {
-              "x-connect-local": "1",
+          result = await ownerRequest(
+            {
               ...(pairing && { "x-connect-pair": "1" }),
               ...headers,
             },
             body,
-            cache: "no-store",
-            redirect: "error",
-          });
-          if (!r.ok)
-            throw Error(
-              [401, 403].includes(r.status) ? "ownerLogin" : "hostUnavailable",
-            );
-          result = await r.json();
+          );
           if (
             desktop() &&
             npmPackage.startsWith("@") &&
@@ -1640,9 +1760,10 @@ function Sharing({ embedded = false, pairing = false, onBack, t }) {
             (before.paired ||
               (before.pending &&
                 result.local?.lastPaired === before.pending.id)),
-          notice:
-            !result.error &&
-            (headers["x-connect-update"] || headers["x-connect-setup"])
+          notice: result.relayCopied
+            ? "relayCopied"
+            : !result.error &&
+                (headers["x-connect-update"] || headers["x-connect-setup"])
               ? "settingsSaved"
               : "",
           invite:

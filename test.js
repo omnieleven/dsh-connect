@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { keypair, noise, channel, hex } from "./channel.js";
-import { admission } from "./routes.js";
+import { admission, upgrade, upgradeLimiter, limits } from "./routes.js";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 function connected() {
   const host = keypair(),
@@ -2366,6 +2366,8 @@ test("release checks reject private markers, unreviewed endpoints, maps and enco
     "192." + "168.24.67",
     "db=" + randomBytes(16).toString("hex"),
     "secretKey: " + randomBytes(32).toString("hex"),
+    "dsh-relay:" + randomBytes(80).toString("base64url"),
+    "dsh-relay://relay.example.org#" + randomBytes(32).toString("hex"),
     "#" + "eyJ" + randomBytes(24).toString("base64url"),
     "//# sourceMappingURL=" + "app.js.map",
     "data:image/png;base64," + Buffer.alloc(40).toString("base64"),
@@ -2450,4 +2452,38 @@ test("the release fixture rejects changed, incomplete and unexpected ZIP entries
 
 test("a different release cannot stand in for the published upgrade baseline", async () => {
   await assert.rejects(serveArchives("package.json", "."), /published 0.7.0/);
+});
+
+test("Upgrade throttling separates failed authentication, joins and host reconnects, even under IP churn", async () => {
+  const token = randomBytes(32).toString("hex");
+  const expected = createHash("sha256").update(token).digest("hex");
+  const room = randomBytes(16).toString("hex");
+  let now = 100;
+  const allow = upgradeLimiter(1, () => now);
+  const attempt = (role, source, auth = null) =>
+    upgrade(
+      "https://relay.example.org/v1/" + role + "/" + room,
+      auth,
+      expected,
+      timingSafeEqual,
+      source,
+      allow,
+    );
+  for (let i = 0; i < limits.upgrades; i++) {
+    assert.equal((await attempt("host", "a")).status, 403);
+    assert.equal((await attempt("bad", "b" + i)).status, 403);
+    assert((await attempt("join", "b" + i)).room === room);
+  }
+  assert.equal((await attempt("host", "a")).status, 429);
+  assert.equal((await attempt("host", "new")).status, 429);
+  assert.equal((await attempt("join", "new")).status, 429);
+  assert.deepEqual(await attempt("host", "a", "Bearer " + token), {
+    room,
+    host: true,
+  });
+  now += limits.period * 1000 - 1;
+  assert.equal((await attempt("host", "a")).status, 429);
+  now++;
+  assert.equal((await attempt("host", "a")).status, 403);
+  assert.deepEqual(await attempt("join", "a"), { room, host: false });
 });

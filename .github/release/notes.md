@@ -1,24 +1,24 @@
-# DSH Connect v0.7.3
+# DSH Connect v0.8.0
 
-## DSH 0.4 compatibility
+## One private relay address
 
-- Fixes the installation block on DSH 0.4.0-rc.2. Desktop rc.1 and rc.2 can connect in either direction. Web uses rc.2 and still accepts rc.1 and 0.3.0-rc.5 hosts.
-- Later 0.4.x releases can install the plugin. Connections check required modules. Offline startup still requires an audited set of module digests. This release adds rc.2 digests for npm and Apple silicon Desktop.
-- In **Install a third-party plugin**, update the scoped package in the same profile. Keep the existing private directory and device grants. Update self-hosted Web clients at their original origin. The relay address and keys stay the same.
+- Paste the private `dsh-relay:` address in **Plugins → DSH Connect → Settings**. Verify the public origins before saving. Existing 0.7.x setup codes, relays, identities and pairings keep working.
+- Copy from **More options** on a configured local Desktop or run `node manage.js relay-address --copy` in the deployment directory. A new local Desktop can be provisioned during deployment. Use only a one-time invite for phones.
+- Keep this address private. It authorizes new hosts. Updating the relay adds separate upgrade limits for host registrations, joins and invalid attempts on Cloudflare Workers and self-hosted Node.
 
-## DSH 0.4 兼容性
+## 一条私有中继地址
 
-- 修复 DSH 0.4.0-rc.2 拒绝安装插件的问题。Desktop rc.1 和 rc.2 可以互连。Web 升级至 rc.2，仍可连接 rc.1 和 0.3.0-rc.5 主机。
-- 后续 0.4.x 可安装，连接时检查工作区所需模块。离线启动仍需完整匹配已核验的摘要。本次新增 rc.2 的 npm 和 Apple 芯片版 Desktop 摘要。
-- 在原配置中通过「安装第三方插件」更新带作用域的插件包。保留原私有目录和设备授权。自托管 Web 客户端需在原站点更新。中继地址和密钥无需更改。
+- 在「插件 → DSH Connect → 设置」粘贴 `dsh-relay:` 私有接入地址并核对目标后保存。兼容 0.7.x 的配置码、中继、主机身份和设备授权。
+- 在已有主机的「更多选项」里复制，或在原部署目录运行 `node manage.js relay-address --copy`。首次部署可选择直接配置本机的桌面插件。手机只使用一次性邀请。
+- 私有地址可授权新主机，请妥善保管。中继升级后，Cloudflare Workers 和自托管 Node 都会分别限制主机注册、客户端接入和无效请求的频率。
 
 ## Downloads · 下载
 
 | File | Use | 用途 |
 | --- | --- | --- |
-| `dsh-connect-0.7.3.zip` | Source, lockfile and deployment instructions | 源码、锁文件和部署说明 |
-| `dsh-connect-0.7.3.tgz` | Plugin with the compiled Desktop client and settings | 插件和已构建的桌面客户端与设置界面 |
-| `dsh-connect-web-0.7.3.zip` | Static Web client for an HTTPS site root | 独立 HTTPS 站点根目录的静态前端 |
+| `dsh-connect-0.8.0.zip` | Source, lockfile and deployment instructions | 源码、锁文件和部署说明 |
+| `dsh-connect-0.8.0.tgz` | Plugin with the compiled Desktop client and settings | 插件和已构建的桌面客户端与设置界面 |
+| `dsh-connect-web-0.8.0.zip` | Static Web client for an HTTPS site root | 独立 HTTPS 站点根目录的静态前端 |
 | `SHA256SUMS` | Checksums for these three files | 上述三个文件的校验值 |
 
 Verify the named assets with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. GitHub also generates its own source archives. The checksums below apply to the named uploads.

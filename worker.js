@@ -3,10 +3,14 @@ import assets from "./dist/assets.json";
 import {
   assetBody,
   assetHeaders,
-  admission,
+  upgrade,
+  upgradeLimiter,
   limits,
   forward,
 } from "./routes.js";
+// Custom deployments upgrading only the script may still have the 0.7
+// bindings. Give them a per-isolate limit until they add UPGRADES.
+const localAllow = upgradeLimiter();
 const reject = () => new Response(null, { status: 403 });
 export default {
   async fetch(req, env) {
@@ -18,13 +22,22 @@ export default {
       });
     if (req.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return reject();
-    const who = await admission(
+    const who = await upgrade(
       req.url,
       req.headers.get("authorization"),
       env.HOST_HASH,
       (a, b) => crypto.subtle.timingSafeEqual(a, b),
+      req.headers.get("CF-Connecting-IP") || "unknown",
+      env.UPGRADES
+        ? async (key) => (await env.UPGRADES.limit({ key })).success
+        : localAllow,
     );
-    if (!who) return reject();
+    if (who.status === 429)
+      return new Response(null, {
+        status: 429,
+        headers: { "Retry-After": String(limits.period) },
+      });
+    if (who.status) return reject();
     return env.ROOM.getByName(who.room).fetch(
       "https://room/" + (who.host ? "host" : "join"),
       { headers: { Upgrade: "websocket" } },

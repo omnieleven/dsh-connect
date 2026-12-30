@@ -492,3 +492,345 @@ test("An invitation only reuses the local grant after approval for the same host
   api.accept();
   assert.equal(calls.length, 4);
 });
+
+test("Private relay addresses carry exactly one registration, never an invitation or host identity", async () => {
+  const { parseRelayCode, relayAccessAddress } =
+    await import("../ui/config.js");
+  const token = key();
+  const relay = "https://relay.example.org";
+  const web = "https://web.example.org";
+  for (const [address, url] of [
+    [relay, relay],
+    [relay, ""],
+    [relay, web],
+    [relay + ":444", web],
+    ["wss://relay.example.org", web],
+    ["wss://relay.example.org", ""],
+    ["https://[::1]:3443", "https://[::1]:3443"],
+    ["ws://localhost:3099", "http://localhost:3080"],
+    ["http://127.0.0.1:3080", "http://127.0.0.1:3080"],
+  ]) {
+    const settings = { relay: address, url, token };
+    const input = { ...invitation(), ...settings, secretKey: key() };
+    const code = relayAccessAddress(input);
+    assert(code.startsWith("dsh-relay://" + new URL(address).host + "#"));
+    assert(!code.includes(input.secretKey) && !code.includes(input.invite));
+    assert(!code.includes(input.room) && !code.includes(input.host));
+    assert.deepEqual(parseRelayCode(code), settings);
+    assert.deepEqual(
+      parseRelayCode(
+        "dsh-relay:" +
+          payload({
+            type: "relay-registration",
+            ...settings,
+          }),
+      ),
+      settings,
+    );
+    assert.throws(() => parseLink(code));
+  }
+  const base = "dsh-relay://relay.example.org#";
+  assert(relayAccessAddress({ url: relay, token }) === base + token);
+  assert.throws(() => relayAccessAddress({ relay: null, token }));
+  assert.throws(() => relayAccessAddress({ relay, token: key().slice(1) }));
+  for (const code of [
+    relay,
+    token,
+    "dsh-connect:" + payload(invitation()),
+    base,
+    base + token.slice(1),
+    base + token + "a",
+    base + token + "&scheme=http",
+    base + token + "&scheme=ws",
+    base + token + "&scheme=https",
+    base + token + "&scheme=wss&scheme=wss",
+    base + token + "&web=&web=",
+    base + token + "&web=%FF",
+    base + token + "&web=" + encodeURIComponent("https://user@web.example.org"),
+    base + token + "&web=" + encodeURIComponent(web + "/path/.."),
+    base + token + "&web=" + encodeURIComponent("http://web.example.org"),
+    base + token + "&token=" + token,
+    base + token + "#more",
+    base + token + "?more",
+    ...[
+      "a@",
+      "a:b@",
+      "a/",
+      "a?",
+      "a\\",
+      "a:",
+      "a%40",
+      "a#",
+      "a ",
+      "[abcd]:",
+    ].map((extra) => "dsh-relay://" + extra + "relay.example.org#" + token),
+    "dsh-relay:" +
+      payload({
+        type: "relay-registration",
+        relay,
+        url: web,
+        token,
+        extra: true,
+      }),
+    "dsh-relay:" +
+      payload({
+        type: "relay-registration",
+        relay,
+        url: web,
+        token,
+        invite: key(),
+      }),
+    "dsh-relay:" +
+      payload({ type: "relay-registration", relay, url: web, token }).repeat(
+        100,
+      ),
+  ])
+    assert.throws(() => parseRelayCode(code), {
+      message: "invalid relay code",
+    });
+});
+
+function installFixture(profile, pkg) {
+  const module = join(profile, "node_modules", pkg);
+  fs.mkdirSync(join(module, "plugin"), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(
+    join(module, "package.json"),
+    JSON.stringify({
+      name: pkg,
+      main: "./plugin/entry.js",
+      dsh: { bundle: { patch: "./cordis.patch.yml" } },
+    }),
+  );
+  fs.writeFileSync(join(module, "plugin", "entry.js"), "");
+  fs.writeFileSync(join(module, "cordis.patch.yml"), "");
+}
+
+test("Deployment exports only on request and can provision a clean local Desktop without sharing host identity", (t) => {
+  const root = fs.mkdtempSync(join(tmpdir(), "connect-deploy-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const home = join(root, ".dsh");
+  const profile = join(home, "profiles", "desktop");
+  const dir = join(profile, ".dsh-connect");
+  const deploy = join(root, "service");
+  const token = key();
+  const env = {
+    PATH: process.env.PATH,
+    DSH_HOME: home,
+    CONNECT_DIR: deploy,
+    RELAY_SECRET: token,
+  };
+  const run = (...args) => {
+    const result = spawnSync(process.execPath, ["manage.js", ...args], {
+      env,
+      encoding: "utf8",
+    });
+    assert(!result.stderr.includes(token));
+    if (!(args[0] === "relay-address" && result.status === 0))
+      assert(!result.stdout.includes(token));
+    return result;
+  };
+  const read = (folder, file) =>
+    JSON.parse(fs.readFileSync(join(folder, file + ".json"), "utf8"));
+  const relay = "https://relay.example.org";
+  assert.equal(run("init", relay, "Personal").status, 0);
+  assert.equal(run("invite", "--no-print").status, 0);
+  const source = read(deploy, "host");
+  const devices = read(deploy, "devices");
+  assert(devices.invite);
+  assert(
+    run("relay-address").stdout.trim() ===
+      "dsh-relay://relay.example.org#" + token,
+  );
+  const standalone = join(root, "standalone");
+  const importHost = (input) => {
+    const proc = spawnSync(
+      process.execPath,
+      ["manage.js", "init", "--relay-address", "Secondary"],
+      {
+        env: { PATH: process.env.PATH, CONNECT_DIR: standalone },
+        encoding: "utf8",
+        input,
+      },
+    );
+    assert(!proc.stdout.includes(token) && !proc.stderr.includes(token));
+    return proc.status;
+  };
+  const privateAddress = run("relay-address").stdout;
+  for (const raw of [
+    relay,
+    token,
+    privateAddress + privateAddress,
+    privateAddress.repeat(80),
+  ]) {
+    assert.equal(importHost(raw), 1);
+    assert(!fs.existsSync(standalone));
+  }
+  assert.equal(importHost(privateAddress), 0);
+  const other = read(standalone, "host");
+  assert(
+    other.token === token &&
+      other.url === relay &&
+      other.relay === relay &&
+      other.name === "Secondary",
+  );
+  assert(other.publicKey !== source.publicKey && other.room !== source.room);
+  assert.equal(importHost(privateAddress), 1);
+  assert.deepEqual(read(standalone, "host"), other);
+  assert.equal(run("relay-address", "unrecognized").status, 1);
+  assert.equal(run("relay-address", "--copy", "extra").status, 1);
+  assert.equal(run("relay-code", "--copy").status, 1);
+  env.DIRECT_ONLY = "1";
+  assert.equal(run("relay-address").status, 1);
+  delete env.DIRECT_ONLY;
+  const connect = () => run("connect-desktop").status;
+  assert.equal(connect(), 1);
+  assert(!fs.existsSync(home));
+  const pkg = "@example/dsh-connect";
+  const module = join(profile, "node_modules", pkg);
+  fs.mkdirSync(module, { recursive: true, mode: 0o700 });
+  const manifest = join(profile, "package.json");
+  const meta = {
+    dependencies: { [pkg]: "1" },
+    dsh: { profile: { bundles: [pkg] } },
+  };
+  fs.writeFileSync(manifest, JSON.stringify(meta));
+  assert.equal(connect(), 1);
+  fs.writeFileSync(join(module, "package.json"), JSON.stringify({ name: pkg }));
+  assert.equal(connect(), 1);
+  installFixture(profile, pkg);
+  fs.writeFileSync(manifest, JSON.stringify({ ...meta, dependencies: {} }));
+  assert.equal(connect(), 1);
+  fs.writeFileSync(manifest, JSON.stringify(meta));
+  for (const loc of [home, profile]) {
+    const path = join(loc, ".env");
+    fs.writeFileSync(path, "export CONNECT_DIR = managed\n");
+    assert.equal(connect(), 1);
+    fs.writeFileSync(path, "UNRELATED_SETTING=ok\n");
+  }
+  env.HOST_RELAY = "wss://relay.example.org";
+  assert.equal(connect(), 1);
+  delete env.HOST_RELAY;
+  if (process.platform !== "win32") {
+    const target = join(root, "target");
+    fs.mkdirSync(target, { mode: 0o700 });
+    fs.symlinkSync(target, dir);
+    assert.equal(connect(), 1);
+    assert.deepEqual(fs.readdirSync(target), []);
+    fs.unlinkSync(dir);
+    fs.mkdirSync(dir, { mode: 0o700 });
+    fs.chmodSync(dir, 0o755);
+    assert.equal(connect(), 1);
+    fs.chmodSync(dir, 0o700);
+  } else fs.mkdirSync(dir);
+  const marker = join(dir, "unrelated");
+  fs.writeFileSync(marker, "preserve");
+  assert.equal(connect(), 1);
+  assert.equal(fs.readFileSync(marker, "utf8"), "preserve");
+  fs.unlinkSync(marker);
+  assert.equal(connect(), 0);
+  const local = read(dir, "host");
+  assert(local.token === token && local.url === relay && local.relay === relay);
+  assert(local.room !== source.room && local.secretKey !== source.secretKey);
+  assert(local.publicKey !== source.publicKey);
+  assert.deepEqual(read(dir, "devices"), { allowed: {} });
+  assert.equal(connect(), 1);
+  assert.deepEqual(read(dir, "host"), local);
+  assert.deepEqual(read(deploy, "host"), source);
+  assert.deepEqual(read(deploy, "devices"), devices);
+  if (process.platform !== "win32")
+    for (const file of ["host", "server", "devices"])
+      assert.equal(fs.statSync(join(dir, file + ".json")).mode & 0o777, 0o600);
+});
+
+test("Cloudflare onboarding never prints the private address and never modifies Desktop in CI without opt-in", (t) => {
+  // The fake CLI runs in a separate temporary checkout with no account or
+  // network client. Only the deploy coordinator and host management are real.
+  const root = fs.mkdtempSync(join(tmpdir(), "connect-onboard-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const here = new URL("../", import.meta.url);
+  const file = (name, content) => {
+    fs.writeFileSync(join(root, name), content);
+  };
+  fs.mkdirSync(join(root, "node_modules/cf/bin"), { recursive: true });
+  file("package.json", JSON.stringify({ type: "module" }));
+  file(
+    "manage.js",
+    "import " + JSON.stringify(new URL("manage.js", here).href),
+  );
+  const deploy = fs.readFileSync(new URL("deploy.js", here), "utf8");
+  file("deploy.js", deploy.replaceAll('from "./', 'from "' + here.href));
+  const check =
+    "if(process.env.RELAY_SECRET || !/^[a-f0-9]{64}$/.test(process.env.HOST_HASH))process.exit(1);";
+  file("build.js", check);
+  file(
+    "node_modules/cf/bin/cf",
+    check +
+      'if(process.argv[2]!=="deploy")process.exit(1);' +
+      'console.log(process.env.RELAY_NAME+".test."+"workers.dev")',
+  );
+  const dir = join(root, "deployment"),
+    home = join(root, ".dsh");
+  const profile = join(home, "profiles", "desktop");
+  const pkg = "@example/dsh-connect";
+  fs.mkdirSync(join(profile, "node_modules", pkg), {
+    recursive: true,
+    mode: 0o700,
+  });
+  fs.writeFileSync(
+    join(profile, "package.json"),
+    JSON.stringify({
+      dsh: { profile: { bundles: [pkg] } },
+      dependencies: { [pkg]: "1" },
+    }),
+  );
+  installFixture(profile, pkg);
+  const token = key();
+  const env = {
+    PATH: process.env.PATH,
+    CI: "1",
+    SKIP_LOGIN: "1",
+    DSH_HOME: home,
+    RELAY_NAME: "personal",
+    CONNECT_DIR: dir,
+    RELAY_SECRET: token,
+  };
+  const run = (...args) => {
+    const proc = spawnSync(process.execPath, ["deploy.js", ...args], {
+      cwd: root,
+      env,
+      encoding: "utf8",
+    });
+    const output = proc.stdout + proc.stderr;
+    assert(!output.includes(token) && !output.includes("dsh-relay:"));
+    return proc;
+  };
+  assert.equal(run("--copy", "--dry-run").status, 1);
+  assert.equal(run("--unknown").status, 1);
+  assert.equal(run("--dry-run").status, 0);
+  assert(!fs.existsSync(dir));
+  const first = run();
+  assert.equal(first.status, 0);
+  assert(first.stdout.includes("relay-address --copy"));
+  const host = join(profile, ".dsh-connect", "host.json");
+  assert(!fs.existsSync(host));
+  const config = JSON.parse(fs.readFileSync(join(dir, "host.json")));
+  assert(
+    config.token === token &&
+      config.url === config.relay &&
+      config.url === "https://" + "personal.test." + "workers.dev",
+  );
+  assert.equal(run("--connect-desktop").status, 0);
+  const saved = fs.readFileSync(host, "utf8");
+  const linked = JSON.parse(saved);
+  assert(
+    linked.token === token &&
+      linked.relay === config.relay &&
+      linked.room !== config.room,
+  );
+  assert.equal(run("--connect-desktop").status, 1);
+  assert(saved === fs.readFileSync(host, "utf8"));
+  fs.writeFileSync(join(dir, "server.json"), JSON.stringify({ hash: key() }));
+  assert.equal(run().status, 1);
+  assert.equal(run("--dry-run").status, 0);
+  assert(saved === fs.readFileSync(host, "utf8"));
+});

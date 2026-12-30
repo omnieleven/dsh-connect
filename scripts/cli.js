@@ -26,12 +26,27 @@ export function help() {
       text("Create a host or refresh its DSH patch", "创建主机或刷新 DSH 补丁"),
     "node manage.js init --relay URL [NAME] " +
       text("Share without a Web App address", "仅设置中继，无需 Web App 地址"),
+    "node manage.js init --relay-address [NAME] " +
+      text(
+        "Read a private relay address from stdin for a new host",
+        "从标准输入读取私有接入地址以创建新主机",
+      ),
     "node manage.js init --direct URL [NAME] " +
       text("Direct WSS only, without a relay", "仅通过 WSS 直连，无需中继"),
+    "node manage.js relay-address [--copy]  " +
+      text(
+        "Pipe the private relay address or copy it to the clipboard",
+        "通过管道导出私有接入地址，或复制到剪贴板",
+      ),
+    "node manage.js connect-desktop         " +
+      text(
+        "Set up a new local Desktop host without copying credentials",
+        "直接接入本机尚未配置的桌面插件",
+      ),
     "node manage.js relay-code              " +
       text(
-        "Pipe the private relay setup code to a clipboard",
-        "通过管道将中继私有配置码传入剪贴板",
+        "Export a private setup code for 0.7.x",
+        "通过管道为 0.7.x 导出兼容的私有配置码",
       ),
     "node manage.js set FIELD VALUE         " +
       text(
