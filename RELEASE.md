@@ -1,26 +1,24 @@
-# DSH Connect 0.7.2
+# DSH Connect 0.7.3
 
 English · [简体中文](RELEASE.zh-CN.md)
 
-## Desktop connections and optional sharing
+## Upgrading to DSH 0.4.0-rc.2
 
-- Installing the scoped npm bundle and choosing **Enable now** restores the plugin settings and one **Hosts** entry at the bottom of the sidebar. Use the local row to let other devices connect. Use **Add host** for an incoming invitation.
-- With official DSH 0.4.0-rc.1 (`ffc697b`) on both ends, paste a code or old link in **Add host**. Open the remote workspace inside DSH. Desktop starts on Local, saves session selection per pairing and retries the same host after a transient outage. Save drafts before switching.
-- Relay setup is optional. Paste a private setup code into **Relay** or enter the address and key separately. The receiving device only needs a one-use invitation. The Web App reads QR codes from a camera or image without a Web origin in the invite. A site address is useful for links opened with the system camera.
-- Connect tries authorized Desktop LAN access and configured WSS first. WebRTC signaling and encrypted relay fallback are available with a relay. LAN access is opt-in, requires a trusted IPv4 subnet and is independent of relay registration. Existing direct-only or relay-only restrictions remain until reset.
-- Update saved addresses with a new invitation from the same host. Existing authorized devices keep their key. A revoked key cannot be re-enabled with this update.
-- Keep the original directory, host identity and Web origin while upgrading the [scoped plugin](DESKTOP.md). Existing links and devices remain valid. An old Web client needs the original link format. Update Web to paste a bare code. Legacy Web shortcuts have no Desktop grant.
+If DSH reports that 0.7.2 is incompatible, open **Plugins → Add plugin → Install a third-party plugin** in the same profile. Install the updated scoped npm package. An enabled plugin may resume automatically. Choose **Enable now** if prompted and open **Hosts** in the sidebar. Keep the private directory, host identity and device grants. See the [Desktop guide](DESKTOP.md).
 
-## Supported hosts
+Update the Web client at its existing origin. Older pages may still reject rc.2. Once the update downloads, close and reopen the window. Keep site data, relay addresses and keys.
 
-The Web client uses the official DSH 0.4.0-rc.1 runtime. It admits these host releases after authentication and checks the commit as well as the version.
+## Compatibility
 
-| DSH host | Build | Support |
+The plugin accepts `0.3.0-rc.5 || >=0.4.0-rc.1 <0.5.0-0`. Web uses the official rc.2 frontend. Desktop workspaces continue to run only locally installed official modules.
+
+| DSH | Build | Support |
 | --- | --- | --- |
-| 0.4.0-rc.1 | `ffc697b` | Current Web release |
-| 0.3.0-rc.5 | `2166715` | Compatible host |
+| 0.4.0-rc.2 | `327753d` | Desktop and Web, including connections to rc.1 |
+| 0.4.0-rc.1 | `ffc697b` | Desktop and Web, including connections to rc.2 |
+| 0.3.0-rc.5 | `2166715` | Legacy Web host |
 
-Switching between the two keeps the same document, React root, sidebar and module loader. The host still determines the available tools and plugins. Other releases require a compatibility review. Do not edit the version marker to admit an unknown build.
+Later 0.4.x builds can install the plugin. Authenticated hosts must supply compatible workspace modules. New builds need a live connection to open a workspace until their offline code has been verified. The 0.5 series, including prereleases, requires a separate review.
 
 ## Session continuity
 
@@ -48,16 +46,16 @@ In the Web app open **Hosts → Reading size on this device** or **Settings → 
 
 ## Installation files
 
-- `dsh-connect-0.7.2.zip` contains the source and lockfile for the [Cloudflare and Node setup](README.md).
-- `dsh-connect-0.7.2.tgz` contains the host plugin and compiled settings UI. Use it as a file dependency in [Desktop](DESKTOP.md) or a separate standalone DSH project. The package is marked private to prevent unintended registry publication.
-- `dsh-connect-web-0.7.2.zip` contains only the static Web deployment. Serve its contents at the root of a dedicated HTTPS site. The relay and host are separate services.
+- `dsh-connect-0.7.3.zip` contains the source and lockfile for the [Cloudflare and Node setup](README.md).
+- `dsh-connect-0.7.3.tgz` contains the host plugin and compiled settings UI. Use it as a file dependency in [Desktop](DESKTOP.md) or a separate standalone DSH project. The package is marked private to prevent unintended registry publication.
+- `dsh-connect-web-0.7.3.zip` contains only the static Web deployment. Serve its contents at the root of a dedicated HTTPS site. The relay and host are separate services.
 
 Obtain `SHA256SUMS` from a trusted release. With all three files in one directory, use `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. For a single file, compare its SHA-256 to the matching line.
 
 ## Online and offline compatibility
 
-Online access requires the exact host release and commit listed above, a compatible profile and the Connect plugin. An existing Desktop installation manages devices in its own profile. Keep a single DSH process for that profile.
+Online access checks the version range, known build identifiers, the Connect plugin and required modules. An existing Desktop installation manages devices in its own profile. Keep a single DSH process for that profile.
 
-Offline startup additionally requires a previous successful connection at the same origin, a saved index and a complete match to one pinned set of 21 client modules. This release includes the npm and macOS Apple silicon Desktop sets for both versions. Other builds may be usable online. An unknown or mixed set waits for the host. Browser storage eviction and expiration can require an online visit. Text caching is opt-in. A device offline during revocation may still display previously saved text until expiry.
+Offline startup additionally requires a previous successful connection at the same origin, a saved index and a complete match to one pinned set of 21 client modules. This release includes the npm and macOS Apple silicon Desktop sets for all three listed builds. Other builds may be usable online. An unknown or mixed set waits for the host. Browser storage eviction and expiration can require an online visit. Text caching is opt-in. A device offline during revocation may still display previously saved text until expiry.
 
-The [verification guide](CONTRIBUTING.md) covers isolated browser tests with both host versions and checks against packaged Desktop client files. WebKit and Chromium emulation do not exercise a physical phone, native Electron window, OS suspension or every network path. Check your deployment on the target devices before relying on mobile access.
+The [verification guide](CONTRIBUTING.md) covers isolated browser tests with multiple host versions and checks against packaged Desktop client files. WebKit and Chromium emulation do not exercise a physical phone, native Electron window, OS suspension or every network path. Check your deployment on the target devices before relying on mobile access.

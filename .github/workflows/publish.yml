@@ -84,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dsh: ['0.4.0-rc.1', '0.3.0-rc.5']
+        dsh: ['0.4.0-rc.2', '0.4.0-rc.1', '0.3.0-rc.5']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -128,7 +128,7 @@ jobs:
     needs: [package, profile]
     if: inputs.publish_sha256 != '' && inputs.publish_sha256 == needs.package.outputs.digest && needs.package.outputs.state == 'missing'
     runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    timeout-minutes: 12
     permissions:
       contents: read
       id-token: write

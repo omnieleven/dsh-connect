@@ -1,11 +1,12 @@
 import { assetHeaders, assetBody } from "./routes.js";
-import { nativeAssets } from "./scripts/native.js";
+import { dshRange, nativeAssets } from "./scripts/native.js";
 import { build } from "esbuild";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 const bundle = await build({
   entryPoints: ["web/client.js"],
   define: {
+    __CONNECT_DSH_RANGE__: dshRange,
     __CONNECT_RELEASE__: JSON.stringify(
       JSON.parse(fs.readFileSync("package.json", "utf8")).version,
     ),

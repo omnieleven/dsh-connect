@@ -199,7 +199,12 @@ const official =
   /^plugins\/\?\?@deepseek-ai\/dsh-[a-z0-9-]+\/client\.js&rev=[a-f0-9]{12,64}$/;
 const integrity = /^sha256-[A-Za-z0-9+/]{43}=$/;
 export function officialModule(url, digest) {
-  return official.test(url) && integrity.test(digest);
+  return (
+    typeof url === "string" &&
+    typeof digest === "string" &&
+    official.test(url) &&
+    integrity.test(digest)
+  );
 }
 
 // The host must send a fresh authenticated graph first. Only a GET for its

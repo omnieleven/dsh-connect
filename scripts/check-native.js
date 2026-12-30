@@ -1,5 +1,5 @@
 // Audit immutable code from pristine published DSH packages and optional Desktop bundles.
-import { shellRelease, compatibleRelease } from "../web/releases.js";
+import { reviewedReleases } from "../web/releases.js";
 import { nativeCore } from "../web/core.js";
 import { gunzipSync } from "node:zlib";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -61,7 +61,7 @@ function register(root, builds) {
     /const commit = "([0-9a-f]+)"/,
   )?.[1];
   assert(
-    compatibleRelease(shellRelease, { version, commit }),
+    reviewedReleases.some((r) => r.version === version && r.commit === commit),
     "Unknown DSH release",
   );
   assert(!builds.has(version), "Duplicate release");
@@ -194,6 +194,6 @@ for (const [version, root] of npm) {
   );
 }
 if (update) {
-  assert.equal(npm.size, 2);
+  assert.equal(npm.size, reviewedReleases.length, "Include all reviewed releases");
   writeFileSync(output, JSON.stringify(result, null, 2) + "\n");
 }

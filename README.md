@@ -6,7 +6,9 @@ DSH Connect is an unofficial, self-hosted project under the [MIT license](LICENS
 
 Use **Hosts** at the bottom of the DSH Desktop sidebar to connect to another computer or let trusted devices connect to this one. The Web App uses the same host picker on phones and in browsers.
 
-**0.7.2** supports in-app connections between official DSH 0.4.0-rc.1 builds (`ffc697b`). The Web client supports DSH 0.4.0-rc.1 and 0.3.0-rc.5 hosts and switches in one tab. The relay can run on Cloudflare or your own server. Deploy the Web client with the relay, at a separate trusted HTTPS origin or omit Web for Desktop-only use.
+**0.7.3** connects DSH 0.4.0-rc.1 and rc.2 in either direction on Desktop. Later 0.4.x builds are checked for required modules on connection. Web also supports 0.3.0-rc.5 hosts. If rc.2 rejects 0.7.2, [update the plugin](DESKTOP.md) in the same profile and update any self-hosted Web client.
+
+The relay can run on Cloudflare or your own server. Deploy the Web client with the relay, at a separate trusted HTTPS origin or omit Web for Desktop-only use.
 
 > An invite grants full DSH owner access, including files and terminal commands. Trust the Web publisher, all paired hosts and all loaded plugins. Start with an isolated host. [Read the security model](SECURITY.md).
 
@@ -36,7 +38,7 @@ To configure another Desktop against a provisioned relay, use a private setup co
 Use Node.js 24.22.3 or newer in the 24.x line, or Node.js 26.13.1 or later, plus npm and a supported DSH release. From the root of the source archive, run the following. Skip the global install if a supported version of dsh is already on PATH.
 
 ```sh
-npm install -g @deepseek-ai/dsh@0.4.0-rc.1
+npm install -g @deepseek-ai/dsh@0.4.0-rc.2
 npm ci
 node manage.js init
 npm run deploy
@@ -57,7 +59,7 @@ For a custom domain, add it to the Worker in Cloudflare. To move both services, 
 These commands start a standalone DSH Web host against a combined relay and Web deployment. Install the archive in a separate Node project and point `CONNECT_DIR` to a private absolute directory outside `node_modules`. Supply the existing relay’s `RELAY_SECRET` privately for initialization. For a relay without a Web site use `init --relay wss://relay.example.org Studio`. Remove the environment variable after setup.
 
 ```sh
-npm install ./dsh-connect-0.7.2.tgz
+npm install ./dsh-connect-0.7.3.tgz
 node node_modules/dsh-connect/manage.js init https://app.example.org Studio
 node node_modules/dsh-connect/start.js
 ```
@@ -146,7 +148,7 @@ At connection time and after a lost connection, Connect tries the approved Deskt
 
 ## Upgrading and limits
 
-A paired app starts with its cached shell and checks for updates in the background. It never reloads the editor to apply one. If the previous version is still visible, reopen the window online after the update downloads. For an older browser build, opening `/?v=0.7.2` at the same origin requests the current page directly. Do not clear website data to update. An installed app can have storage separate from its browser.
+A paired app starts with its cached shell and checks for updates in the background. It never reloads the editor to apply one. If the previous version is still visible, reopen the window online after the update downloads. For an older browser build, opening `/?v=0.7.3` at the same origin requests the current page directly. Do not clear website data to update. An installed app can have storage separate from its browser.
 
 Keep the private directory and the original browser origin. Save existing work. Update the source, run `npm ci` and `npm run build`, update the same Worker or site, restart the host and reload the tab or reopen the app once. Run `node manage.js init` again after moving the project to refresh the patch path, retaining your original `DOCUMENTS_DIR`. Existing v1 pairings remain usable. Older unscoped drafts stay where they were. If you use your own launcher, pass the private `plugin.yml` to `dsh web --patch` and use HTTP on 127.0.0.1.
 

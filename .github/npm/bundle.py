@@ -50,6 +50,9 @@ def build(repo, tag, assets, output):
     pkg = json.loads(raw["package.json"])
     require(pkg["name"] == "dsh-connect" and pkg["version"] == version
             and pkg["license"] == "MIT" and pkg["type"] == "module", "Unexpected release metadata")
+    engines = pkg.get("engines", {})
+    require(isinstance(engines.get("dsh"), str) and engines["dsh"].strip(),
+            "Missing DSH compatibility range")
     # The outer scope identifies the npm publisher. DSH discovers the nested
     # module from its relative patch path, retaining the existing Web ID.
     manifest = {
@@ -62,7 +65,7 @@ def build(repo, tag, assets, output):
         "repository": {"type": "git", "url": "git+" + url + ".git"},
         "homepage": url + "#readme",
         "bugs": {"url": url + "/issues"},
-        "engines": {**pkg["engines"], "dsh": "0.3.0-rc.5 || 0.4.0-rc.1"},
+        "engines": engines,
         "main": "./plugin/entry.js",
         "exports": {
             ".": "./plugin/entry.js", "./package.json": "./package.json",

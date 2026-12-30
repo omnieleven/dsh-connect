@@ -23,6 +23,9 @@ const external = [
   prefix + "ui-slots/client",
 ];
 const dshVersion = shellRelease.version;
+export const dshRange = JSON.stringify(
+  JSON.parse(read("package.json")).engines.dsh,
+);
 
 // A normal dsh.client registration used by both the native host loader and the
 // static Web client. React and component libraries belong to DSH, never bundle
@@ -50,6 +53,7 @@ async function registration(id, entry, desktop = null) {
       },
     ],
     define: {
+      __CONNECT_DSH_RANGE__: dshRange,
       __CONNECT_HAS_DESKTOP__: String(!!desktop),
       __CONNECT_DESKTOP__: JSON.stringify(desktop),
     },
@@ -87,10 +91,20 @@ function staticKernel(source) {
     throw Error(
       "Review Cordis config expression support before changing DSH version",
     );
-  return source.replace(
-    evaluator,
-    '(()=>{throw Error("Expressions disabled in DSH Connect Web")})',
-  );
+  // Cordis 4.3.1 calls the existing plugin API "use". Register the alias
+  // through Cordis so callers retain their own injection and disposal scope.
+  // Both the Web page and the Desktop guest use this 4.3.0 kernel.
+  const registry = 'this.mixin("registry",["inject","plugin"])';
+  if (source.split(registry).length !== 2)
+    throw Error(
+      "Review Cordis plugin registration before changing DSH version",
+    );
+  return source
+    .replace(registry, registry + ',this.mixin("registry",{plugin:"use"})')
+    .replace(
+      evaluator,
+      '(()=>{throw Error("Expressions disabled in DSH Connect Web")})',
+    );
 }
 // DSH reads the computed body color for each injected stylesheet. During a
 // host mount this would flush layout dozens of times in the same frame.

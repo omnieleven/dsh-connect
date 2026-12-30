@@ -7,13 +7,15 @@ Connect to trusted DSH hosts and optionally share this computer. The relay and W
 ## Install in Desktop
 
 1. Choose **Plugins → Add plugin → Install a third-party plugin**. Enter `@@PACKAGE@@@@VERSION_SUFFIX@@` or the absolute path to the verified scoped bundle's `.tgz` file. Keep the archive intact at a stable path. On macOS, select it in Finder and press ⌥⌘C to copy the path.
-2. Choose **Enable now**. Open **Hosts** at the bottom of the sidebar. If 0.7.1 only shows a running status, upgrade the scoped package in the same profile.
+2. Choose **Enable now**. Open **Hosts** at the bottom of the sidebar. An enabled plugin may resume automatically after an update.
+
+If DSH 0.4.0-rc.2 rejects 0.7.2, reopen **Install a third-party plugin** in that profile and enter the new scoped package spec or archive path. Keep the existing installation and data. Leave compatibility checks on. Update a self-hosted Web client to 0.7.3 at its existing origin.
 
 ### Connect to another computer
 
 Open **Hosts → Add host** and paste the one-time code or invite link from the other computer. For the first host the field is already open. Compare the fingerprint with the one on that computer before confirming. No relay setup or Web App address is required on the receiving device. Desktop starts on Local and remembers your last session per pairing. It pauses input during an outage. Save work before switching to another computer.
 
-The in-app workspace supports DSH 0.4.0-rc.1 build `ffc697b` on both ends. It runs official UI modules from the installed DSH in an isolated context. It excludes third-party remote interfaces, remote plugin installation and the native local directory picker. The independent Web App has its own device grants.
+DSH 0.4.0-rc.1 and rc.2 can connect in either direction. Later 0.4.x releases can install the plugin and must provide the required workspace modules. It runs official UI modules from the installed DSH in an isolated context. It excludes third-party remote interfaces, remote plugin installation and the native local directory picker. The independent Web App has its own device grants.
 
 ### Let another device connect to this computer
 

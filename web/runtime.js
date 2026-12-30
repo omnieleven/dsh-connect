@@ -7,7 +7,7 @@ import {
   synchronize,
   restoreLive,
 } from "./hydrate.js";
-import { compatibleRelease } from "./releases.js";
+import { compatibleRelease, workspaceModules } from "./releases.js";
 import { bindStorage } from "./storage.js";
 import { resident } from "./stable.js";
 import { gateway } from "./bridge.js";
@@ -105,6 +105,34 @@ export function withSettings(graph, settings) {
         : entry,
     ),
   };
+}
+
+// Only live authenticated graphs take this path. A local preview uses the
+// separately audited code and digests in core.js, never a version range.
+export function checkWorkspace(shell, graph, integrity) {
+  if (
+    !compatibleRelease(shell, graph?.release) ||
+    !Array.isArray(graph.entries) ||
+    graph.entries.length > 1024
+  )
+    throw Error("DSH_VERSION");
+  const entries = new Map();
+  for (const row of graph.entries) {
+    if (!row?.id || typeof row.id !== "string" || entries.has(row.id))
+      throw Error("DSH_VERSION");
+    entries.set(row.id, row);
+  }
+  if (!entries.has("dsh-connect")) throw Error("MISSING_PLUGIN");
+  for (const id of workspaceModules) {
+    const row = entries.get(id);
+    if (
+      typeof row?.rev !== "string" ||
+      row.isolation?.script ||
+      row.url !== "plugins/??" + id + "/client.js&rev=" + row.rev ||
+      !officialModule(row.url, integrity?.[row.url])
+    )
+      throw Error("DSH_VERSION");
+  }
 }
 
 // A fetch can finish well before DSH has read and decoded its response.
@@ -328,8 +356,6 @@ export function browserRuntime(language, createRpc) {
   async function prepare(session, graph) {
     await boot.promise;
     ensure(session);
-    if (session.accepted && !compatibleRelease(base.release, graph?.release))
-      throw Error("DSH_VERSION");
     if (session.cache && session.accepted)
       session.modules = moduleCache(session.cache, session.integrity);
     const core = new Set(base.entries.map((row) => row.id));
@@ -338,11 +364,6 @@ export function browserRuntime(language, createRpc) {
     const additions = graph.entries.filter(
       (row) => !core.has(row.id) && row.id !== hmr,
     );
-    if (
-      session.accepted &&
-      !graph.entries.some((row) => row.id === "dsh-connect")
-    )
-      throw Error("MISSING_PLUGIN");
     const resident = base.entries.map((row) => {
       const { config } =
         graph.entries.find((entry) => entry.id === row.id) ?? {};
@@ -422,10 +443,7 @@ export function browserRuntime(language, createRpc) {
     ensure(session);
     await boot.promise;
     ensure(session);
-    if (!compatibleRelease(base.release, graph?.release))
-      throw Error("DSH_VERSION");
-    if (!graph.entries.some((row) => row.id === "dsh-connect"))
-      throw Error("MISSING_PLUGIN");
+    checkWorkspace(base.release, graph, integrity);
     signal.throwIfAborted();
     if (
       session.seedWorkspace &&

@@ -209,7 +209,16 @@ const local = {
   ].map(entry),
 };
 test("The Desktop graph accepts only reviewed local entries and revision-bound lazy chunks", () => {
-  const rows = localEntries(local);
+  const source = { rows: localEntries(local), release: local.release };
+  assert.throws(() =>
+    localEntries({ ...local, entries: [...local.entries, local.entries[0]] }),
+  );
+  assert.throws(() =>
+    localEntries({
+      ...local,
+      entries: [{ ...local.entries[0], rev: [local.entries[0].rev] }],
+    }),
+  );
   const remote = {
     release: shellRelease,
     entries: [
@@ -228,7 +237,18 @@ test("The Desktop graph accepts only reviewed local entries and revision-bound l
       { id: "external-plugin" },
     ],
   };
-  const graph = guestGraph(rows, remote);
+  const graph = guestGraph(source, remote);
+  const earlier = { version: "0.4.0-rc.1", commit: "ffc697b" };
+  const next = { version: "0.4.0-rc.3", commit: "1a2b3c4" };
+  for (const client of [shellRelease, earlier, next]) {
+    const rows = localEntries({ ...local, release: client });
+    for (const host of [shellRelease, earlier, next])
+      assert.deepEqual(
+        guestGraph({ rows, release: client }, { ...remote, release: host })
+          .release,
+        client,
+      );
+  }
   assert(
     !/untrusted|external-plugin|LOCAL_ONLY|REMOTE_ONLY|desktop-host|client-ui-plugins/.test(
       JSON.stringify(graph),
@@ -266,10 +286,13 @@ test("The Desktop graph accepts only reviewed local entries and revision-bound l
     null,
     {},
     { ...remote, release: { version: "0.4.0" } },
+    { ...remote, release: { ...next, version: "0.5.0-rc.1" } },
+    { ...remote, release: { ...earlier, commit: shellRelease.commit } },
+    { ...remote, release: { version: "0.3.0-rc.5", commit: "2166715" } },
     { ...remote, entries: remote.entries.slice(1) },
     { ...remote, entries: [...remote.entries, remote.entries[0]] },
   ])
-    assert.throws(() => guestGraph(rows, manifest));
+    assert.throws(() => guestGraph(source, manifest));
 });
 
 test("Guest ports cannot choose another origin, target the local owner, or load scripts", () => {

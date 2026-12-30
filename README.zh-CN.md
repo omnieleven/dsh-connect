@@ -6,7 +6,9 @@ DSH Connect 是采用 [MIT 许可](LICENSE) 的非官方自托管项目，与 De
 
 在 DSH Desktop 左侧栏底部点「主机」，即可连接其他电脑，或让可信设备连接到本机。手机和浏览器通过 Web App 使用同一套主机选择界面。
 
-0.7.2 的桌面内连接支持两端都使用官方 DSH 0.4.0-rc.1（`ffc697b`）。Web 客户端兼容官方 0.4.0-rc.1 和 0.3.0-rc.5 主机。自行构建需要 Node.js 24.22.3 及以上的 24.x 版本或 26.13.1 及以上版本和 npm。Web 需要支持 Service Worker、WebSocket 的现代浏览器。配对授予完整主机操作权限，请先在隔离环境试用。
+**0.7.3** 支持 DSH 0.4.0-rc.1 与 rc.2 之间的桌面连接。后续 0.4.x 在连接时检查所需模块。Web 还兼容 0.3.0-rc.5 主机。若 rc.2 提示 0.7.2 不兼容，请在原配置中[更新插件](DESKTOP.zh-CN.md)，自托管的 Web 客户端也需更新。
+
+自行构建需要 Node.js 24.22.3 及以上的 24.x 版本或 26.13.1 及以上版本和 npm。Web 需要支持 Service Worker、WebSocket 的现代浏览器。配对授予完整主机操作权限，请先在隔离环境试用。
 
 > **Desktop 用户**可从插件页安装[带作用域的 npm 组合包](DESKTOP.zh-CN.md)。GitHub Release 的原版文件包使用本地路径和手动补丁。npm 上不带作用域的 `dsh-connect` 属于另一个项目。
 
@@ -82,7 +84,7 @@ Desktop 和 Web App 复用 `ui/plugin.jsx` 的主机列表、`ui/trigger.jsx` �
 在项目根目录执行。DSH 已安装时可跳过第一行。执行下列命令前确认你的 DSH 配置允许加载本项目的本地 Cordis 插件。
 
 ```sh
-npm install -g @deepseek-ai/dsh@0.4.0-rc.1
+npm install -g @deepseek-ai/dsh@0.4.0-rc.2
 npm ci
 node manage.js init
 npm run deploy
@@ -105,7 +107,7 @@ macOS 可运行 deploy.command，Windows 可运行 deploy.cmd，脚本会安装�
 下列命令适用于 Web 和中继同域的独立 DSH 主机。将 `CONNECT_DIR` 设为 `node_modules` 外的私有目录绝对路径。已有中继时，请在初始化时安全提供匹配的 `RELAY_SECRET`，完成后移除环境变量。只使用中继时，将初始化参数换成 `init --relay wss://relay.example.org Studio`。
 
 ```sh
-npm install ./dsh-connect-0.7.2.tgz
+npm install ./dsh-connect-0.7.3.tgz
 node node_modules/dsh-connect/manage.js init https://app.example.org Studio
 node node_modules/dsh-connect/start.js
 ```
@@ -123,7 +125,7 @@ Desktop 和各个 Web 站点独立保存设备授权。旧版的桌面快捷方�
 
 ## 从已有版本升级
 
-已配对的应用会先使用本机缓存的界面，联网时在后台检查更新。更新不会强制刷新编辑器。若仍然看到旧版，待联网下载完成后关闭窗口并重新打开。旧版浏览器页面也可以在原域名打开 `/?v=0.7.2` 直接请求新版入口。请勿为了更新而清除站点数据。主屏幕应用与浏览器可能使用不同的存储空间。
+已配对的应用会先使用本机缓存的界面，联网时在后台检查更新。更新不会强制刷新编辑器。若仍然看到旧版，待联网下载完成后关闭窗口并重新打开。旧版浏览器页面也可以在原域名打开 `/?v=0.7.3` 直接请求新版入口。请勿为了更新而清除站点数据。主屏幕应用与浏览器可能使用不同的存储空间。
 
 保留主机的 `.private/` 目录与浏览器来源。更新源码并运行 `npm ci` 和 `npm run build`。原目录不变时可继续使用已有补丁。移动过目录时运行 `node manage.js init` 重新生成绝对路径，并保留原有 DOCUMENTS_DIR 设置。更新当前 Worker 或自托管静态站点，重启主机加载新版插件，再刷新浏览器或重新打开主屏幕应用。主机需要加载 DSH Connect 原生插件。建议在下次重启主机时同步升级插件。原来的协议和配对记录仍有效。只有一台旧主机时自动恢复，多台旧主机且没有上次记录时在 DSH 内选择一次。请在升级前保存草稿。旧版未区分主机来源的工作区缓存和草稿会保留在浏览器原位置，新版不会把它们自动分给某一台主机。
 

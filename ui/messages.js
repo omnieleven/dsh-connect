@@ -299,8 +299,8 @@ const copy = {
   ],
   webTarget: ["Web App", "Web App"],
   versionDesktop: [
-    "This workspace needs the same supported DSH 0.4 build on both devices.",
-    "桌面远程工作区需要两台设备运行相同且受支持的 DSH 0.4 构建。",
+    "Check that both devices use a compatible DSH 0.4 release with the required workspace modules.",
+    "请确认两端均使用兼容的 DSH 0.4 版本，且已加载远端工作区所需模块。",
   ],
   loadDesktop: [
     "Couldn’t start the isolated workspace. Check the DSH version and reconnect.",
@@ -515,8 +515,8 @@ const copy = {
     "直连中断，请重新连接。",
   ],
   version: [
-    "This DSH build is unsupported. Check the host and Web compatibility list.",
-    "DSH 版本不一致，当前 Web 暂不支持这个构建。请核对主机和 Web 的兼容版本。",
+    "Check that the host runs a supported DSH version with the required workspace modules.",
+    "请确认主机的 DSH 版本在兼容范围内，且已加载工作区所需模块。",
   ],
   loadFailed: [
     "Couldn’t load host plugins. Check versions and your connection.",

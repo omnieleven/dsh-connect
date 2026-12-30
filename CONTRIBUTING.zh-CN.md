@@ -20,7 +20,7 @@ Worker 测试在随机回环端口上启动 Miniflare，使用临时凭据，再
 安装匹配版本的 DSH 和 Chromium 浏览器。测试优先使用 CHROMIUM 指定的可执行文件，其次从 PATH 中查找，最后使用 Playwright 安装的浏览器。dsh 不在 PATH 时，用 DSH_BIN 指定可执行文件。通过共享目录使用 Playwright 浏览器时，设置 PLAYWRIGHT_BROWSERS_PATH 为该目录的绝对路径。
 
 ```sh
-npm install -g @deepseek-ai/dsh@0.4.0-rc.1
+npm install -g @deepseek-ai/dsh@0.4.0-rc.2
 npm run test:browser
 ```
 
@@ -32,7 +32,9 @@ npm run test:browser -- scripts/app-test.js scripts/language-test.js scripts/con
 
 测试会在临时目录为两个真实 DSH 实例创建独立的用户目录、工作区、身份和回环端口。覆盖配对、WebSocket 直连、WebRTC、加密中继、无刷新切换、脚本复用、草稿隔离、版本不匹配、取消、授权撤销和旧地址失效。应用测试验证安装清单、图标解码、双语切换、安全区、模拟键盘、后台事件和断网恢复。重新打开测试覆盖独立应用手势和排除项、断网启动、本地加密记录、重连流量和清理。Chromium 用 CDP 发送触摸输入，WebKit 和 Firefox 使用模拟事件。系统手势优先级仍需 iOS 与 Android 真机验证。
 
-混合版本测试将 `DSH_BIN` 和 `SECOND_DSH_BIN` 分别设为官方 0.4.0-rc.1 和 0.3.0-rc.5 的可执行文件路径，运行 `node scripts/e2e.js switch-test.js`，交换路径后再运行。安装 Playwright 对应浏览器及系统依赖后，可在构建完成后执行 `TEST_ENGINE=webkit node scripts/e2e.js scripts/library-test.js scripts/resume-test.js scripts/continuity-test.js`，改用 `firefox` 测试 Gecko。
+在应用内测试 0.4.0-rc.2 和 rc.1 互连时，将两个可执行文件分别指定为 `DSH_BIN` 和 `SECOND_DESKTOP_DSH_BIN`。运行 `node scripts/e2e.js scripts/desktop-session-test.js` 后交换路径复测。
+
+旧版 Web 归档的混合版本测试将 `DSH_BIN` 和 `SECOND_DSH_BIN` 分别设为官方 0.4.0-rc.1 和 0.3.0-rc.5 的可执行文件路径，运行 `node scripts/e2e.js switch-test.js`，交换路径后再运行。安装 Playwright 对应浏览器及系统依赖后，可在构建完成后执行 `TEST_ENGINE=webkit node scripts/e2e.js scripts/library-test.js scripts/resume-test.js scripts/continuity-test.js`，改用 `firefox` 测试 Gecko。
 
 用 `npm run test:browser -- scripts/session-test.js` 测试手机端新建会话。测试在独立的两台临时主机上使用本地固定回复模型，从有消息的会话开始，验证新建、发送、离线恢复、切换主机和重新打开。默认模拟主屏幕应用。设置 `TEST_WEB_MODE=browser` 可模拟普通网页，设置 `TEST_ENGINE=webkit` 可改用 WebKit。交换 `DSH_BIN` 和 `SECOND_DSH_BIN` 可反向验证两个版本。模拟无法代替 iPhone 真机测试。
 
@@ -51,12 +53,12 @@ npm run test:browser -- scripts/app-test.js scripts/language-test.js scripts/con
 
 ## 校验启动模块
 
-用两个受支持的 DSH 发行版分别做锁定版本的干净安装。运行 `node scripts/check-native.js PATH_A PATH_B`，两个参数指向各自的 `node_modules/@deepseek-ai` 目录。脚本直接读取发布的浏览器包。引入新版本时先审查服务接口、消息锚点、插件插槽、源码映射尾注和启动模块列表。确认兼容后再更新版本限制，加 `--write` 重新生成两套摘要。不要从运行中的主机生成可信摘要。
+分别全新安装官方 0.4.0-rc.2、0.4.0-rc.1 和 0.3.0-rc.5。运行 `node scripts/check-native.js PATH_A PATH_B PATH_C`，三个参数指向各自的 `node_modules/@deepseek-ai` 目录。脚本直接读取发布的浏览器包。引入新版本时先审查服务接口、消息锚点、插件插槽、源码映射尾注和启动模块列表。在线范围来自 `package.json` 的 `engines.dsh`。只有通过审查的构建才加入 `web/releases.js` 的 `reviewedReleases`，再加 `--write` 重新生成离线摘要。不要从运行中的主机生成可信摘要。
 
 校验 Desktop 时，先核对官方安装包并在独立于用户数据的位置提取内置模块。分别传入每个版本的 `@deepseek-ai` 目录。
 
 ```sh
-node scripts/check-native.js NPM_A NPM_B --mac-arm64 DESKTOP_A --mac-arm64 DESKTOP_B
+node scripts/check-native.js NPM_A NPM_B NPM_C --mac-arm64 DESKTOP_A --mac-arm64 DESKTOP_B --mac-arm64 DESKTOP_C
 ```
 
 脚本逐一对比对应版本的 Desktop 和 npm 内容，只接受自动生成的 CSS 前缀一一替换，同时验证组合脚本、压缩缓存和拒绝混合构建的行为。写入摘要时提供全部四组文件。浏览器运行时始终按精确字节校验。
@@ -79,18 +81,18 @@ node scripts/check-native.js NPM_A NPM_B --mac-arm64 DESKTOP_A --mac-arm64 DESKT
 
 **Release** 工作流在拉取请求中以只读权限预演构建和浏览器测试。公开发布前会针对实际标签重新执行。构建任务先检查源码，测试 Worker 和自建中继，再打包插件、源码 ZIP、静态 Web ZIP 和 `SHA256SUMS`。两个浏览器任务分别下载这批附件，核对构建任务提供的清单摘要，并将 Web ZIP 中的每个文件与干净构建的结果逐字节比较。
 
-每次测试都在临时目录中创建一份独立的浏览器配置。升级和回退时完全退出浏览器，再用同一份配置启动。浏览器先在回环地址加载已发布的 0.7.0 Web ZIP，配对临时主机，导入已有消息的会话，然后在原地址切换到候选 ZIP。macOS 上的 WebKit 模拟主屏幕应用，Linux 上的 Chromium 模拟浏览器标签页，两组测试交换 0.3 与 0.4 主机的顺序。每次点击必须只向当前主机请求一次，打开返回的会话，并收到该主机本地测试模型的首条回复。随后检查刷新、切换主机、保留设备配对，以及回退后读取新旧对话。测试全程保留站点数据。旧版 ZIP 的 SHA-256 已固定。分叉仓库缺少旧版附件时，可以将仓库变量 `BASELINE_REPOSITORY` 设为上游的 `所有者/仓库名`。
+每次测试都在临时目录中创建一份独立的浏览器配置。升级和回退时完全退出浏览器，再用同一份配置启动。浏览器先在回环地址加载已发布的 Web ZIP（WebKit 用 0.7.2，Chromium 用 0.7.0），配对临时主机，导入已有消息的会话，然后在原地址切换到候选 ZIP。macOS 上的 WebKit 模拟主屏幕应用，Linux 上的 Chromium 模拟浏览器标签页，两组测试交换 0.3 与 0.4 主机的顺序。每次点击必须只向当前主机请求一次，打开返回的会话，并收到该主机本地测试模型的首条回复。随后检查刷新、切换主机、保留设备配对，以及回退后读取新旧对话。测试全程保留站点数据。旧版 ZIP 的 SHA-256 已固定。分叉仓库缺少旧版附件时，可以将仓库变量 `BASELINE_REPOSITORY` 设为上游的 `所有者/仓库名`。
 
-如需复现，在对应提交的干净检出目录中，按上文配置 `DSH_BIN` 与 `SECOND_DSH_BIN`，从 0.7.0 Release 下载旧版 Web ZIP。打包时使用新的输出目录。也可以将 Actions 产物解压到该目录，再执行最后两条命令。
+如需复现，在对应提交的干净检出目录中，按上文配置 `DSH_BIN` 与 `SECOND_DSH_BIN`，分别从 0.7.2 和 0.7.0 Release 下载 Web ZIP。打包时使用新的输出目录。也可以将 Actions 产物解压到该目录，再执行最后两条命令。
 
 ```sh
 npm ci --ignore-scripts
 npm run build
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/../browsers"
 node node_modules/playwright-core/cli.js install chromium webkit
-python3 .github/release/package.py v0.7.2 ../assets
+python3 .github/release/package.py v0.7.3 ../assets
 (cd ../assets && sha256sum -c SHA256SUMS)
-TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.0.zip ../assets
+TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.2.zip ../assets
 first="$DSH_BIN"
 TEST_ENGINE=chromium TEST_WEB_MODE=browser DSH_BIN="$SECOND_DSH_BIN" SECOND_DSH_BIN="$first" npm run test:web-archive -- ../dsh-connect-web-0.7.0.zip ../assets
 ```
@@ -101,7 +103,7 @@ TEST_ENGINE=chromium TEST_WEB_MODE=browser DSH_BIN="$SECOND_DSH_BIN" SECOND_DSH_
 
 ## Desktop 首次启用回归
 
-在隔离配置中通过官方第三方插件入口安装带作用域的压缩包。分别测试全新安装和从 0.7.1 升级。「立即启用」后应只有一个「主机」入口和一个可选中继输入框。打开主机列表不得启动局域网监听或生成邀请。用模拟数据验证同一私有子网内的双 Desktop 配对、重启、添加临时中继、更新配对不重复授权，再关闭局域网验证自动恢复。确认远端设备不能分享本机。运行 `node scripts/e2e.js scripts/route-test.js scripts/desktop-session-test.js` 覆盖免中继网页扫码和仅中继的桌面内会话。另行验证原生安装和窗口。
+在隔离配置中通过官方第三方插件入口安装带作用域的压缩包。分别测试全新安装和从 0.7.2 升级。「立即启用」后应只有一个「主机」入口和一个可选中继输入框。打开主机列表不得启动局域网监听或生成邀请。用模拟数据验证同一私有子网内的双 Desktop 配对、重启、添加临时中继、更新配对不重复授权，再关闭局域网验证自动恢复。确认远端设备不能分享本机。运行 `node scripts/e2e.js scripts/route-test.js scripts/desktop-session-test.js` 覆盖免中继网页扫码和仅中继的桌面内会话。另行验证原生安装和窗口。
 
 `npm test` 在独立进程测试本机鉴权、并发注册、断开与文件保护。npm 分发流程还使用 `.github/npm/check-desktop.mjs` 检查实际安装的主机入口和已编译客户端在桌面来源下的插槽注册。该检查使用模拟的 DSH 服务，桌面交互仍需单独验证。
 

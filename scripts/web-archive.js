@@ -9,8 +9,11 @@ import { join } from "node:path";
 import { unzipSync } from "fflate";
 import { assetHeaders } from "../routes.js";
 
-// SHA-256 (base64) of the published v0.7.0 Web ZIP, independent of its URL.
-const baseline = "1jJD2q32ZQJQfXhci1V2/RP5vDdJwTObKRlEo+OmiPM=";
+// Identify the published Web ZIP by its SHA-256, independent of its URL.
+const baselines = new Map([
+  ["1jJD2q32ZQJQfXhci1V2/RP5vDdJwTObKRlEo+OmiPM=", "0.7.0"],
+  ["d0Qn6dkIWYl/y/DDI9btAze0gk2f3qkRqjO34uqJiJU=", "0.7.2"],
+]);
 const hash = (data, format = "hex") =>
   createHash("sha256").update(data).digest(format);
 
@@ -45,11 +48,8 @@ export function readSite(zip, candidate, root = "dist/public") {
 
 export async function serveArchives(previous, directory) {
   const old = readFileSync(previous);
-  assert.equal(
-    hash(old, "base64"),
-    baseline,
-    "Expected the published 0.7.0 Web ZIP",
-  );
+  const previousVersion = baselines.get(hash(old, "base64"));
+  assert(previousVersion, "Expected a published 0.7.0 or 0.7.2 Web ZIP");
   const { version } = JSON.parse(readFileSync("package.json"));
   const filename = "dsh-connect-web-" + version + ".zip";
   const zip = readFileSync(join(directory, filename));
@@ -61,7 +61,7 @@ export async function serveArchives(previous, directory) {
     matching.length === 1 && matching[0] === hash(zip) + "  " + filename,
     "Web ZIP checksum mismatch",
   );
-  const original = { ...readSite(old, false), version: "0.7.0" };
+  const original = { ...readSite(old, false), version: previousVersion };
   const candidate = { ...readSite(zip, true), version };
   assert.notEqual(
     original.client,

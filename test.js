@@ -288,6 +288,7 @@ test("manual disconnect closes an active transport even if storage becomes read-
 });
 
 import {
+  checkWorkspace,
   consumersFirst,
   teardownGraphs,
   scriptKey,
@@ -1049,7 +1050,12 @@ test("mode migration leaves foreign keys alone and storage errors stay in the UI
   assert.equal(model.api.getSnapshot().message, "");
 });
 
-import { compatibleRelease } from "./web/releases.js";
+import {
+  compatibleRelease,
+  reviewedReleases,
+  shellRelease,
+  workspaceModules,
+} from "./web/releases.js";
 import { edgeAction, movement } from "./web/gestures.js";
 import { capture, selected } from "./web/recent.js";
 import {
@@ -1071,26 +1077,115 @@ import {
   compatibleCore,
 } from "./web/core.js";
 import pins from "./web/pins.json" with { type: "json" };
+import pkg from "./package.json" with { type: "json" };
+import satisfies from "semver/functions/satisfies.js";
 import { moduleCache, officialModule } from "./web/cache.js";
 import { previewModes } from "./ui/model.js";
 
-test("the resident DSH release accepts only the two validated Host builds", () => {
-  const shell = { version: "0.4.0-rc.1", commit: "ffc697b" };
+test("DSH can install the plugin on 0.4 without opting into 0.5 previews", () => {
+  const accepts = (version) =>
+    satisfies(version, pkg.engines.dsh, { includePrerelease: true });
+  for (const { version } of reviewedReleases) assert(accepts(version), version);
+  for (const version of ["0.4.0-rc.3", "0.4.0", "0.4.1-alpha.1", "0.4.12"])
+    assert(accepts(version), version);
+  for (const version of [
+    "0.3.0-rc.4",
+    "0.3.1",
+    "0.4.0-rc.0",
+    "0.5.0-alpha.1",
+    "0.5.0-rc.1",
+    "0.5.0",
+    "1.0.0",
+  ])
+    assert(!accepts(version), version);
+});
+
+test("DSH 0.4 upgrades can connect online without implicitly trusting offline code", () => {
+  const previous = { version: "0.4.0-rc.1", commit: "ffc697b" };
+  const current = { version: "0.4.0-rc.2", commit: "327753d" };
   const old = { version: "0.3.0-rc.5", commit: "2166715" };
-  assert(compatibleRelease(shell, shell));
-  assert(compatibleRelease(shell, old));
+  assert.deepEqual(shellRelease, current);
+  assert.deepEqual(reviewedReleases, [current, previous, old]);
+  assert.deepEqual(
+    Object.keys(pins),
+    reviewedReleases.map((r) => r.version),
+  );
+  for (const host of reviewedReleases)
+    assert(compatibleRelease(shellRelease, host));
+  for (const version of ["0.4.0-rc.3", "0.4.0", "0.4.1", "0.4.12-rc.1"]) {
+    const release = { version, commit: "a123bcd" };
+    assert(compatibleRelease(shellRelease, release));
+    assert.equal(locate({ release, entries: [] }, {}), undefined);
+    assert(!Object.hasOwn(pins, version));
+    assert(!compatibleRelease(release, current));
+  }
   for (const release of [
     null,
     {},
-    { ...shell, commit: old.commit },
-    { ...old, version: shell.version },
-    { ...shell, commit: undefined },
+    { ...current, commit: previous.commit },
+    { ...previous, commit: current.commit },
+    { ...old, commit: undefined },
     { ...old, version: "0.3.0-rc.4" },
+    ...[
+      "0.4.0-alpha.3",
+      "0.4.0-rc.0",
+      "0.5.0-alpha.1",
+      "0.5.0-rc.1",
+      "0.5.0",
+      "0.40.0",
+      "1.0.0",
+      "0.4.xx",
+      "0.4.0-rc.",
+      null,
+      {},
+    ].map((version) => ({ version, commit: "a123bcd" })),
+    ...[undefined, [], "other", "abc123", "not-a-commit"].map((commit) => ({
+      version: "0.4.0-rc.3",
+      commit,
+    })),
   ]) {
-    assert(!compatibleRelease(shell, release));
+    assert(!compatibleRelease(shellRelease, release));
     assert(!compatibleRelease(release, old));
   }
-  assert(!compatibleRelease(old, shell));
+  assert(!compatibleRelease(old, current));
+});
+
+test("online compatibility requires the workspace APIs and digest-bound modules", () => {
+  const rev = "abcdef012345";
+  const release = { version: "0.4.0-rc.3", commit: "123abcd" };
+  const entries = workspaceModules.map((id) => ({
+    id,
+    rev,
+    url: "plugins/??" + id + "/client.js&rev=" + rev,
+  }));
+  const integrity = Object.fromEntries(
+    entries.map(({ url }) => [
+      url,
+      "sha256-" + Buffer.alloc(32).toString("base64"),
+    ]),
+  );
+  const check = (rows, digests = integrity) =>
+    checkWorkspace(shellRelease, { release, entries: rows }, digests);
+  assert.throws(() => check(entries), /MISSING_PLUGIN/);
+  entries.push({ id: "dsh-connect" });
+  check(entries);
+  for (const bad of [
+    undefined,
+    [],
+    [null],
+    entries.slice(1),
+    [...entries, entries[0]],
+    [{ ...entries[0], isolation: { script: true } }, ...entries.slice(1)],
+    [{ ...entries[0], url: entries[1].url }, ...entries.slice(1)],
+    [{ ...entries[0], rev: [rev] }, ...entries.slice(1)],
+    [{ ...entries[0], rev: "deadbeef1234" }, ...entries.slice(1)],
+  ])
+    assert.throws(() => check(bad), /DSH_VERSION|MISSING_PLUGIN/);
+  for (const sri of [null, "bad", "sha256-short", [integrity[entries[0].url]]])
+    assert.throws(
+      () => check(entries, { ...integrity, [entries[0].url]: sri }),
+      /DSH_VERSION/,
+    );
 });
 
 test("edge gestures honor direction, reach, timing and panel availability", () => {
@@ -1315,6 +1410,8 @@ test("only SRI-confirmed versioned DSH JavaScript may be reused after another lo
     zip: true,
   };
   assert(officialModule(url, sri));
+  assert(!officialModule([url], sri));
+  assert(!officialModule(url, [sri]));
   for (const path of [
     "/api/session",
     url + "&mode=1",
@@ -1866,7 +1963,7 @@ test("saved windows share one bounded budget, keep their own anchors and expire 
   assert.equal(brief.books.length, 0);
 });
 test("a restored index cannot carry DSH configuration, RPC addresses, arbitrary source or duplicate identities", async () => {
-  const version = "0.4.0-rc.1",
+  const version = shellRelease.version,
     rev = "123456789abc";
   const ids = Object.keys(pins[version].modules);
   const integrity = {};
@@ -1923,7 +2020,7 @@ test("a restored index cannot carry DSH configuration, RPC addresses, arbitrary 
 import { gzipSync } from "node:zlib";
 test("offline code requires an exact published browser bundle plus its verified SRI and deterministic trailer", async () => {
   const name = "client-connection",
-    version = "0.4.0-rc.1",
+    version = shellRelease.version,
     rev = "123456789abc";
   const body = readFileSync(
     new URL(

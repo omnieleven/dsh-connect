@@ -12,7 +12,7 @@ import {
   IconLinkOutlineRegular,
 } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import { createModel, previewModes, readingSizes } from "./model.js";
-import { desktopClient } from "../desktop/client.js";
+import { desktopClient, desktopVersion } from "../desktop/client.js";
 import { messages } from "./messages.js";
 import { connectionPlan, parseRelayCode, relayPrefix } from "./config.js";
 import { HostEntry, Device } from "./trigger.jsx";
@@ -1865,7 +1865,7 @@ export function apply(ctx) {
     } catch {}
     if (
       __CONNECT_HAS_DESKTOP__ &&
-      (desktop() || window.__DSH_BOOT__?.release?.version === "0.4.0-rc.1")
+      desktopVersion(window.__DSH_BOOT__?.release?.version)
     ) {
       const local = desktopClient(storage, desktop());
       ctx.effect(() => local.dispose);

@@ -7,7 +7,8 @@ async function localShell() {
   const ui = await new Response(
     new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")),
   ).json();
-  const rows = localEntries(window.__DSH_BOOT__);
+  const boot = window.__DSH_BOOT__;
+  const rows = localEntries(boot);
   const scripts = new Map();
   const signal = AbortSignal.timeout(30000);
   let index = 0;
@@ -24,7 +25,7 @@ async function localShell() {
       }
     }),
   );
-  return { ui, rows, scripts };
+  return { ui, rows, scripts, release: boot.release };
 }
 function frameContent({ ui }, nonce) {
   const policy = `default-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; worker-src 'none'; connect-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:`;
