@@ -81,9 +81,21 @@ node scripts/check-native.js NPM_A NPM_B NPM_C --mac-arm64 DESKTOP_A --mac-arm64
 
 ## GitHub Pages
 
+[公共 Web](https://omnieleven.github.io/dsh-connect/) 通过 HTTPS 从 [`gh-pages` 分支](https://github.com/omnieleven/dsh-connect/tree/gh-pages)根目录发布。[线上清单](https://omnieleven.github.io/dsh-connect/version.json)列出了对应的源码提交。核验时应与独立构建的结果比较。
+
 公共站点将发行包中的 `welcome.html` 原样作为 `index.html`，并逐个复制另外 13 个运行文件。首次加载只有介绍页、图标和应用清单。点「连接主机」后才会加载带完整性校验的 DSH 资源。自托管和离线启动继续使用直接入口。两种入口共用主机选择、配对、会话和传输代码。
 
 执行 `TEST_WEB_MODE=pages npm run test:browser -- scripts/split-test.js`，模拟没有根路径回退和自定义响应头的项目站点。设置 `TEST_ENGINE=webkit` 可用 WebKit 复测。公共站点建议使用独立主机名。同源的其他 Pages 项目能够访问浏览器凭据。
+
+只核验线上版本时，在 [Public Web](https://github.com/omnieleven/dsh-connect/actions/workflows/pages.yml) 中填写已部署的标签，留空 `deploy_sha256`，勾选 `audit_live`。核验任务会从 GitHub 读取站点网址，并将线上文件与对应标签的全新构建结果逐一比较。
+
+**从分支发布**
+
+1. 运行 [Public Web](.github/workflows/pages.yml)，只填写标签。按下方步骤独立构建，确认 Web ZIP 与清单的校验值和 Release、Public Web 的构建摘要一致。
+2. 在独立、干净的发布分支检出目录中，只放入准备好的站点文件和空的 `.nojekyll`。审查差异后正常推送，等待 Pages 部署完成，再核验线上网址。
+3. 为了让完整 Git 历史检查能识别已发布的图标和生成脚本，在 `scripts/release-safety.js` 的 `publishedSites` 中记录审查过的清单。分别用 `git hash-object version.json` 和 `openssl dgst -sha256 -binary version.json | openssl base64` 取得两个值。
+
+**以 GitHub Actions 为发布源**
 
 1. 到「Settings → Pages」选择 GitHub Actions。先验证专用域名，再配置 DNS，开启强制 HTTPS。将 `github-pages` 部署环境限制到默认分支，并保护工作流变更。
 2. 在默认分支手动运行 [Public Web](.github/workflows/pages.yml)，指定已正式发布的稳定版标签。将 `deploy_sha256` 留空可仅验证。在摘要中核对源码提交、Web ZIP 校验值和独立生成的 `version.json` 校验值。

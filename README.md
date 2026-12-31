@@ -2,6 +2,8 @@
 
 English · [简体中文](README.zh-CN.md)
 
+**[Open the Web App](https://omnieleven.github.io/dsh-connect/)** · [Pair your host](#github-pages) · [Verify the site](CONTRIBUTING.md#github-pages)
+
 DSH Connect is an unofficial, self-hosted project under the [MIT license](LICENSE).
 
 Use **Hosts** at the bottom of the DSH Desktop sidebar to connect to another computer or let trusted devices connect to this one. The Web App uses the same host picker on phones and in browsers.
@@ -38,7 +40,7 @@ One static site can serve people who each run their own relay. Choose **Serve th
 
 On first visit, choose **Connect to a host**. Scan the QR code from **Hosts → Connect to this computer** on your host or paste a one-time invitation. Invitation links open the review directly. Return visits and home-screen launches open DSH. The site offers no relay or host registration.
 
-The [Public Web workflow](.github/workflows/pages.yml) publishes only the static client and `version.json`. It checks every file against the tagged build and the released Web ZIP before deployment. [Publish or verify the site](CONTRIBUTING.md#github-pages)
+[Browse the deployed files](https://github.com/omnieleven/dsh-connect/tree/gh-pages) or check [version.json](https://omnieleven.github.io/dsh-connect/version.json) for the tag, source commit and file hashes. [Verify the site independently](CONTRIBUTING.md#github-pages) against the Web ZIP and a fresh build of the tag.
 
 The same client works at a site root and a project path such as `/dsh-connect/`. Prefer a [verified custom domain](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages) used only for this app. By default, other Pages projects under the same hostname can access the same browser storage. A directory cannot isolate untrusted scripts.
 

@@ -2,6 +2,8 @@
 
 [English](README.md) · 简体中文
 
+**[打开公共 Web](https://omnieleven.github.io/dsh-connect/)** · [连接自己的主机](#github-pages) · [核验站点](CONTRIBUTING.zh-CN.md#github-pages)
+
 DSH Connect 是采用 [MIT 许可](LICENSE) 的非官方自托管项目，与 DeepSeek 无隶属或背书关系。
 
 在 DSH Desktop 左侧栏底部点「主机」，即可连接其他电脑，或让可信设备连接到本机。手机和浏览器通过 Web App 使用同一套主机选择界面。
@@ -38,7 +40,7 @@ DSH Connect 是采用 [MIT 许可](LICENSE) 的非官方自托管项目，与 De
 
 在电脑上选择「主机 → 连接到本机」。首次打开公共站点时点「连接主机」，扫描电脑上的二维码，或粘贴一次性配对码。邀请链接直接进入确认。配对后回访和主屏幕应用都直达 DSH。公共站点只提供 Web 客户端，主机和中继由你自己管理。
 
-[Public Web 工作流](.github/workflows/pages.yml) 仅发布静态客户端和 `version.json`。部署前逐个核对发布包和对应标签源码的构建结果，部署后核对线上文件。[发布与独立核验](CONTRIBUTING.zh-CN.md#github-pages)
+可直接查看[线上文件](https://github.com/omnieleven/dsh-connect/tree/gh-pages)。[版本清单](https://omnieleven.github.io/dsh-connect/version.json)列出了版本号、源码提交和逐文件校验值。你可以用发布的 Web ZIP 和对应标签源码[独立核验站点](CONTRIBUTING.zh-CN.md#github-pages)。
 
 同一份客户端支持根目录和 `/dsh-connect/` 这样的项目路径。建议绑定只供这个应用使用的[已验证自定义域名](https://docs.github.com/zh/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages)。默认地址下，同一主机名的其他 Pages 项目也能访问同源浏览器存储。目录无法隔离不受信任的脚本。
 

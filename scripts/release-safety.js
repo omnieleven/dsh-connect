@@ -52,6 +52,7 @@ const references = new Set([
   "registry.npmjs.org",
   "github.com",
   "docs.github.com",
+  "omnieleven.github.io",
   "www.patreon.com",
   "opencollective.com",
   "ionicabizau.net",
@@ -84,6 +85,31 @@ const generatedOrigins = new Set([
   "Qm/ZP9AXlaeR/pkGNT8JefEla5SlEGjkAyrUXv3J5AE=",
   "kvIRBOeplCKj2sZcVqN/76VgQusE9OKB+yPU/Kp76Gs=",
 ]);
+// For sites published from a branch, pin the reviewed version.json by Git
+// blob ID and independent SHA-256 (base64). A branch name or file extension
+// alone must never authorize binary data in a source history audit.
+const publishedSites = new Map([
+  [
+    "dbc13092e6df89b9aa6cfbf70a70f9c0d157d611", // v0.9.0
+    "BGDPNlcg8PFOKytVGbCO1wnNz8EGR+zBX8tp+zIYyqc=",
+  ],
+]);
+
+function publishedFiles(git, ids) {
+  const files = new Map();
+  for (const [id, digest] of publishedSites) {
+    if (!ids.has(id)) continue;
+    const bytes = git("cat-file", "blob", id);
+    if (createHash("sha256").update(bytes).digest("base64") !== digest)
+      fail("Unexpected Pages manifest");
+    const manifest = JSON.parse(bytes);
+    for (const [name, hash] of Object.entries(manifest.files))
+      files.set(hash, name);
+    files.set(Buffer.from(digest, "base64").toString("hex"), "version.json");
+  }
+  return files;
+}
+
 const hosts = (s) =>
   [
     ...new Set(
@@ -201,6 +227,7 @@ export function scanner(root, denyFile) {
       .filter(Boolean);
     const ids = rows.map((v) => v.split(" ")[0]);
     if (!ids.length) fail("No Git objects");
+    const published = publishedFiles(git, new Set(ids));
     const batch = execFileSync(
       "git",
       ["--no-replace-objects", "cat-file", "--batch"],
@@ -230,8 +257,19 @@ export function scanner(root, denyFile) {
           "Git metadata",
           bytes.toString().replace(/^(?:tree|parent|object) [a-f0-9]+$/gm, ""),
         );
-      } else if (type === "blob") inspectText("Git object", bytes);
-      else fail("Unexpected Git object");
+      } else if (type === "blob") {
+        const name = published.size
+          ? published.get(createHash("sha256").update(bytes).digest("hex"))
+          : undefined;
+        if (name?.endsWith(".png")) continue;
+        // The manifest's public checksums resemble resource IDs. Only the
+        // exact pinned manifest may contain them. Scan all other text as usual.
+        const content =
+          name === "version.json"
+            ? decoder.decode(bytes).replace(/\b[a-f0-9]{64}\b/g, "checksum")
+            : bytes;
+        inspectText("Git object", content, name === "shell.js");
+      } else fail("Unexpected Git object");
     }
     if (pos !== batch.length) fail("Incomplete Git object scan");
     console.log(

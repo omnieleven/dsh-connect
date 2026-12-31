@@ -2474,6 +2474,41 @@ test("release checks reject private markers, unreviewed endpoints, maps and enco
   inspectText("docs", "https://relay.example.org and http://127.0.0.1");
 });
 
+test("an unreviewed gh-pages branch cannot authorize its own release artifacts", (t) => {
+  const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]);
+  const manifest = JSON.stringify({
+    files: { "icon-192.png": createHash("sha256").update(image).digest("hex") },
+  });
+  for (const [file, bytes, expected] of [
+    ["icon-192.png", image, /Non-text artifact/],
+    ["version.json", manifest, /resource ID/],
+    ["shell.js", "https://" + "unknown-origin.dev", /Unreviewed domain/],
+  ]) {
+    const dir = mkdtempSync(join(tmpdir(), "connect-pages-audit-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const git = (...args) => {
+      const result = spawnSync("git", args, {
+        cwd: dir,
+        env: { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: "1" },
+      });
+      assert.equal(result.status, 0);
+    };
+    git("init", "-q", "-b", "gh-pages");
+    writeFileSync(join(dir, file), bytes);
+    git("add", file);
+    git(
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.org",
+      "commit",
+      "-qm",
+      "Example",
+    );
+    assert.throws(() => scanner(dir).history(), expected);
+  }
+});
+
 import { Context } from "@deepseek-ai/cordis";
 import { resident } from "./web/stable.js";
 
