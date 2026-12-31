@@ -79,9 +79,21 @@ The same test holds frames on both sockets to exercise a late original and a sil
 
 ## GitHub Pages
 
+The [public Web App](https://omnieleven.github.io/dsh-connect/) is served from the root of [`gh-pages`](https://github.com/omnieleven/dsh-connect/tree/gh-pages) over HTTPS. The [live manifest](https://omnieleven.github.io/dsh-connect/version.json) identifies the source commit. Compare it with an independent build.
+
 The public site serves the release’s `welcome.html` verbatim as `index.html` and copies 13 other runtime files. On first visit, only the introduction, icons and web manifest are requested. Choosing **Connect to a host** loads the integrity-checked DSH resources. Self-hosted sites and offline launches keep the direct entry. Both entries use the same pairing, host selection, workspace and transport code.
 
 Run `TEST_WEB_MODE=pages npm run test:browser -- scripts/split-test.js` to exercise a project URL without a root fallback or custom HTTP headers. Run with `TEST_ENGINE=webkit` for WebKit. Use an isolated account or a dedicated hostname for the public site. Other Pages projects on the same origin can access browser credentials.
+
+To check the live site without publishing, run [Public Web](https://github.com/omnieleven/dsh-connect/actions/workflows/pages.yml) with the deployed tag, leave `deploy_sha256` blank and select `audit_live`. The audit reads the site URL from GitHub and checks the files against a fresh build of the tag.
+
+**Publish from a branch**
+
+1. Run [Public Web](.github/workflows/pages.yml) with only the tag. Follow the independent build steps below. Match the Web ZIP and manifest digests to the Release and Public Web summaries.
+2. In a clean, separate checkout of the publishing branch, replace the site with exactly the prepared directory contents and an empty `.nojekyll`. Review the diff, push without force, wait for Pages to finish and audit the live URL.
+3. Pin the reviewed manifest in `publishedSites` in `scripts/release-safety.js` using `git hash-object version.json` and `openssl dgst -sha256 -binary version.json | openssl base64`. This lets the full Git history check recognize the published icons and generated script.
+
+**Publish with GitHub Actions as the source**
 
 1. In **Settings → Pages**, select **GitHub Actions**. Verify a dedicated custom domain before pointing DNS to Pages. Enable HTTPS enforcement. Restrict the `github-pages` environment to the default branch and protect workflow edits.
 2. Run [Public Web](.github/workflows/pages.yml) from the default branch with a published stable release tag. Leave `deploy_sha256` empty to verify only. Review the source commit, the Web ZIP digest and the independent `version.json` digest in the summary.

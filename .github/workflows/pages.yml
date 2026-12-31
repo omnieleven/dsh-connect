@@ -10,6 +10,10 @@ on:
         description: Leave blank to verify only. Enter the reviewed Web ZIP SHA-256 to deploy.
         type: string
         required: false
+      audit_live:
+        description: Compare the existing GitHub Pages site with the release when verifying only.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -104,6 +108,13 @@ jobs:
 
   audit:
     needs: [verify, publish]
+    if: >-
+      !cancelled() && needs.verify.result == 'success' &&
+      (needs.publish.result == 'success' ||
+      (inputs.audit_live && inputs.deploy_sha256 == '' && needs.publish.result == 'skipped'))
+    permissions:
+      contents: read
+      pages: read
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
@@ -111,13 +122,23 @@ jobs:
         with:
           sparse-checkout: .github/pages
           persist-credentials: false
+      - name: Locate the existing site for a read-only audit
+        if: needs.publish.result == 'skipped'
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url)
+          [[ "$url" == https://* && "$url" != *$'\n'* && "$url" != *$'\r'* ]]
+          printf 'url=%s\n' "$url" >> "$GITHUB_OUTPUT"
       - name: Verify the live site against the independent manifest digest
         env:
-          PAGE_URL: ${{ needs.publish.outputs.url }}
+          PAGE_URL: ${{ needs.publish.outputs.url || steps.existing.outputs.url }}
           MANIFEST: ${{ needs.verify.outputs.manifest }}
         run: |
           for attempt in 1 2 3 4; do
             if python3 .github/pages/verify.py audit "$PAGE_URL" "$MANIFEST"; then
+              printf 'Verified %s against %s\n' "$PAGE_URL" "$MANIFEST" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             if [ "$attempt" = 4 ]; then exit 1; fi
