@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; manifest-src 'self'; script-src 'self' 'sha256-m4irMpphIYkAEQIyg9NtauolydHM/M55q5TAYNtWXpk=' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src 'self' wss: ws://localhost:* ws://127.0.0.1:*; worker-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="DSH" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="manifest" href="./manifest.webmanifest?v=2abdb018a1e6fa88beef" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png?v=30a68c6871fc3974968c" />
+    <link rel="license" href="./licenses.txt" />
+    <title>DSH Connect</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=9e983b4f649c25c6ca06" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="./favicon-dark.svg?v=dde7db781f41e7aeb470"
+      media="(prefers-color-scheme: dark)"
+    />
+    <style id="welcome-style">html { color-scheme: light dark; background: #fcfdff; }
+body { margin: 0; }
+#welcome[hidden], html:lang(en) #welcome [lang="zh-CN"], html:lang(zh) #welcome [lang="en"],
+#welcome .failed, #welcome .busy, #welcome [aria-busy] .ready,
+#welcome[data-failed] #connect-host, #welcome[data-failed] .hint { display: none; }
+#welcome [aria-busy] .busy, #welcome[data-failed] .failed { display: inline; }
+#welcome {
+  --ink: #121a2e; --text: #505d74; --subtle: #636e83;
+  --blue: #285ce8; --line: #dfe6f0;
+  --panel: #f0f5ff; --paper: #fff;
+  position: relative; z-index: 2; display: flex; flex-direction: column;
+  max-width: 1110px; min-height: 100vh; min-height: 100svh;
+  margin: auto; padding: 0 max(5vw, 24px); box-sizing: content-box;
+  font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink); -webkit-font-smoothing: antialiased;
+}
+#welcome button, #welcome a {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  box-sizing: border-box; min-height: 42px; font: inherit; color: inherit;
+  background: transparent; border: 0; margin: 0; padding: 0; cursor: pointer;
+  text-decoration: none; -webkit-tap-highlight-color: transparent;
+}
+#welcome button:focus-visible, #welcome a:focus-visible { outline: 3px solid var(--blue); outline-offset: 5px; border-radius: 6px; }
+#welcome a:hover, #welcome #welcome-language:hover, #welcome #welcome-retry { color: var(--blue); }
+#welcome #welcome-retry { text-decoration: underline; text-underline-offset: 4px; }
+#welcome header, #welcome footer, #welcome aside, #welcome nav, #welcome .brand,
+#welcome footer div, #welcome .setup-links, #welcome .trust {
+  display: flex; align-items: center; justify-content: space-between;
+}
+#welcome header { padding: max(26px, env(safe-area-inset-top)) 0 18px; }
+#welcome .brand { gap: 11px; font-size: 22px; font-weight: 690; letter-spacing: -.85px; }
+#welcome .brand svg { width: 34px; color: var(--blue); }
+#welcome nav { gap: 30px; font-size: 15px; font-weight: 550; }
+#welcome :is(nav, .trust, button, .setup-links) svg { width: 19px; height: 19px; }
+#welcome svg:not([fill]) { fill:none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+#welcome nav a svg { width: 21px; height: 21px; }
+#welcome main {
+  flex: 1; display: grid; grid-template-columns: 46% 54%; align-items: center;
+  padding: clamp(38px, 6vh, 90px) 0 clamp(50px, 8vh, 112px);
+}
+#welcome section { grid-row: 1; grid-column: 1; position: relative; }
+#welcome .trust { justify-content: flex-start; gap: 7px; font-weight: 560; color: var(--blue); font-size: 14px; }
+#welcome h1 { font-size: clamp(56px, 5.9vw, 80px); line-height: 1.06; letter-spacing: -.055em; margin: .25em 0 .28em; font-weight: 720; }
+#welcome h1:lang(zh) { font-size: clamp(48px, 5.2vw, 71px); line-height: 1.22; font-weight: 690; letter-spacing: -.05em; }
+#welcome em { color: var(--blue); font-style: normal; }
+#welcome p { color: var(--text); max-width: 435px; font-size: 18px; margin: 0 0 30px; line-height: 1.6; text-wrap: pretty; }
+#welcome p:lang(zh) { line-height: 1.85; }
+#welcome #connect-host {
+  min-height: 54px; padding: 0 28px; border-radius: 14px; color: #fff; font-size: 17px;
+  background: #285ce8; gap: 24px; font-weight: 600;
+  box-shadow: inset 0 1px 2px #ffffff40, 0 4px 10px #124cc91e;
+}
+#welcome #connect-host:lang(zh) { min-width: 188px; }
+#welcome #connect-host:hover { background: #174cda; }
+#welcome #connect-host:active { transform: translateY(1px); }
+#welcome #connect-host:disabled { cursor: progress; opacity: .8; }
+#welcome #connect-host svg { width: 21px; height: 21px; }
+#welcome .hint { color: var(--subtle); font-size: 14px; margin-top: 14px; }
+#welcome .art { grid-row: 1; grid-column: 2; width: 104%; margin-left: -1%; }
+#welcome .art > svg { display: block; width: 100%; height: auto; }
+#welcome aside { padding: 24px 28px; gap: 22px; border-radius: 18px; background: var(--panel); }
+#welcome .setup-copy { display: grid; gap: 3px; color: var(--text); font-size: 15px; }
+#welcome strong { font-size: 17px; font-weight: 650; color: var(--ink); }
+#welcome .setup-links { gap: 24px; font-size: 15px; font-weight: 560; flex-shrink: 0; }
+#welcome .setup-links a:last-child { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 0 16px; }
+#welcome .setup-links a:last-child svg:first-child { width: 25px; }
+#welcome .setup-links svg.external { width: 15px; height: 15px; stroke-width: 2; margin-left: -4px; }
+#welcome footer { padding: 18px 0 max(20px, env(safe-area-inset-bottom)); color: var(--subtle); font-size: 13px; }
+#welcome footer div { gap: 24px; }
+@media (max-width: 900px) {
+  #welcome main { grid-template-columns: 49% 51%; }
+  #welcome p { font-size: 16px; }
+  #welcome .art { width: 108%; margin-left: -3%; }
+  #welcome .setup-links { gap: 15px; }
+}
+@media (max-width: 720px) {
+  #welcome { max-width: 475px; padding-inline: max(20px, env(safe-area-inset-left), env(safe-area-inset-right)); }
+  #welcome header { padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: 6px; }
+  #welcome .brand { font-size: 18px; gap: 7px; letter-spacing: -.65px; }
+  #welcome .brand svg { width: 28px; }
+  #welcome nav { gap: 19px; font-size: 14px; }
+  #welcome .repo { display: none; }
+  #welcome main { display: flex; flex-direction: column; justify-content: center; text-align: center; padding: 0 0 32px; }
+  #welcome .art { margin: 0 auto; width: min(98%, 45svh, 360px); }
+  #welcome .trust { justify-content: center; font-size: 13px; margin-top: 6px; }
+  #welcome h1, #welcome h1:lang(zh) { font-size: clamp(37px, 10vw, 49px); margin: 10px 0 12px; }
+  #welcome p, #welcome p:lang(zh) { font-size: 15px; line-height: 1.65; margin: 0 auto 21px; max-width: 365px; }
+  #welcome #connect-host { width: 100%; max-width: 365px; min-height: 50px; }
+  #welcome .hint { margin-top: 10px; font-size: 13px; }
+  #welcome aside { display: grid; gap: 13px; padding: 18px 20px; }
+  #welcome .setup-copy, #welcome .setup-links { font-size: 14px; }
+  #welcome strong { font-size: 16px; }
+  #welcome .setup-links { justify-content: flex-start; gap: 6px 22px; flex-wrap: wrap; }
+  #welcome .setup-links a:last-child { padding: 0 11px; }
+  #welcome footer { font-size: 12px; padding-top: 10px; }
+  #welcome footer div { gap: 14px; }
+}
+@media (max-width: 370px) {
+  #welcome { padding-inline: 15px; }
+  #welcome nav { gap: 13px; }
+  #welcome .setup-links { column-gap: 13px; }
+  #welcome footer div { gap: 10px; }
+}
+@media (prefers-color-scheme: dark) {
+  html { background: #0c1220; }
+  #welcome { --ink:#f1f5ff; --text:#bdc9df; --subtle:#a3b0c8; --line:#32405b; --blue:#80a7ff; --panel:#151f34; --paper:#1b2841; }
+}
+@media (scripting: none) {
+  #welcome[hidden] { display: flex; }
+  #welcome button, #welcome #connect-host, #welcome .hint { display: none; }
+  body > noscript { display: block; padding: 12px; text-align: center; font-family: sans-serif; }
+}
+</style>
+</head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <p lang="en">Enable JavaScript to use DeepSeek Harness.</p>
+      <p lang="zh-CN">请启用 JavaScript 来使用 DeepSeek Harness。</p>
+    </noscript>
+  <template id="welcome-resources"><link rel="stylesheet" href="./dsh.css?v=fdf651059392b6d8f2c1" integrity="sha256-/fZRBZOSttjywWE+BPqq9teW3yZO1ag9Z5lLt6E4B9E=" />
+    <script src="./client.js?v=6fc5d7083359f43b43d0" integrity="sha256-b8XXCDNZ9DtD0JDg18eUxIW6agzgv+eS0YbG5I//lGg=" defer></script>
+    <script src="./shell.js?v=33195469d04e66153b0d" integrity="sha256-MxlUadBOZhU7DaqUJBSfnjU054bXpgSUG9cXbJV2rkI=" defer></script>
+    <script type="module" src="./dsh.js?v=928719492d6f5e6334c6" integrity="sha256-kocZSS1vXmM0xrn5+aybrsW2p8XxcRKHoD1iOyDuCh0="></script>
+  </template>
+<div id="welcome" hidden>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round">
+        <path d="M16 24a8.6 8.6 0 0 1 0-12.2l6-6A8.6 8.6 0 0 1 34.2 18l-3.9 3.9" />
+        <path d="M24 16a8.6 8.6 0 0 1 0 12.2l-6 6A8.6 8.6 0 0 1 5.8 22l3.9-3.9" />
+      </svg>
+      DSH Connect
+    </div>
+    <nav>
+      <button type="button" id="welcome-language">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4.1" ry="9"/><path d="M3 12h18"/></svg>
+        <span lang="zh-CN">English</span><span lang="en">中文</span>
+      </button>
+      <a href="https://github.com/omnieleven/dsh-connect" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+        <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 .7C5.6.7.5 5.9.5 12.3c0 5.1 3.3 9.4 7.9 11 .6.1.8-.3.8-.6v-2.2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.4-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11.8 11.8 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.7 5.5-5.3 5.8.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6 4.6-1.6 7.9-5.9 7.9-11C23.5 5.9 18.4.7 12 .7Z"/></svg>
+        <span class="repo">GitHub</span>
+      </a>
+    </nav>
+  </header>
+  <main>
+    <div class="art" aria-hidden="true"><svg viewBox="0 0 620 470" fill="none" xmlns="http://www.w3.org/2000/svg" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="shell" x2=".87" y2="1">
+      <stop stop-color="#f5f9ff"/><stop offset=".47" stop-color="#cbd9f4"/><stop offset="1" stop-color="#91a8d2"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="1" y2=".2">
+      <stop stop-color="#b9ceed"/><stop offset=".4" stop-color="#edf6ff"/><stop offset="1" stop-color="#acbfe2"/>
+    </linearGradient>
+    <linearGradient id="screen" x1=".1" x2=".96" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#f0f6ff"/>
+    </linearGradient>
+    <linearGradient id="blue" x1=".15" x2=".85" y2="1">
+      <stop stop-color="#649dff"/><stop offset=".46" stop-color="#3976ff"/><stop offset="1" stop-color="#1848d2"/>
+    </linearGradient>
+    <linearGradient id="edge" x1=".8" x2=".1" y2="1">
+      <stop stop-color="#172b53"/><stop offset=".65" stop-color="#34496d"/><stop offset="1" stop-color="#192d54"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#689dff" stop-opacity=".26"/><stop offset="1" stop-color="#689dff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-.4" y="-1.2" width="1.8" height="3.4"><feGaussianBlur stdDeviation="11"/></filter>
+    <pattern id="keys" width="19" height="16" patternUnits="userSpaceOnUse">
+      <rect x="1" y="1" width="16.2" height="12.2" rx="2.5" fill="#6b80a9"/>
+      <rect x="1" width="16.2" height="12.2" rx="2.5" fill="#9db1d6" stroke="#eaf1ff" stroke-width=".9"/>
+    </pattern>
+    <pattern id="mesh" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1.2" fill="#88a9e9" opacity=".48"/>
+    </pattern>
+    <radialGradient id="fade"><stop offset=".58" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <mask id="dots"><ellipse cx="313" cy="236" rx="309" ry="235" fill="url(#fade)"/></mask>
+    <path id="spark" d="M0-14C1-5 4-1 13 0 4 1 1 4 0 14-1 4-4 1-13 0-4-1-1-5 0-14Z"/>
+  </defs>
+  <ellipse cx="323" cy="269" rx="297" ry="196" fill="url(#glow)"/>
+  <rect width="620" height="470" fill="url(#mesh)" mask="url(#dots)"/>
+  <g fill="#709aff">
+    <use href="#spark" x="46" y="196"/>
+    <use href="#spark" transform="translate(246 47) scale(.7)"/>
+    <use href="#spark" transform="translate(596 288) scale(.65)"/>
+    <use href="#spark" transform="translate(570 102) scale(.8)"/>
+    <circle cx="52" cy="248" r="3"/><circle cx="597" cy="246" r="3"/><circle cx="317" cy="434" r="3"/>
+  </g>
+  <g stroke="#5688f7" stroke-width="3">
+    <path d="M314 135C323 3 514 3 521 189" stroke-dasharray="4 9"/>
+    <circle cx="328" cy="80" r="5" fill="#e1eeff"/>
+    <circle cx="504" cy="105" r="5" fill="#e1eeff"/>
+  </g>
+  <g transform="translate(384 13) rotate(7 33 33)">
+    <rect x="1" y="5" width="67" height="67" rx="21" fill="#214fcc"/>
+    <rect width="67" height="67" rx="21" fill="url(#blue)" stroke="#75adff" stroke-width="1.5"/>
+    <rect x="18" y="29" width="31" height="24" rx="6" fill="#fff"/>
+    <path d="M24 32v-9a9.5 9.5 0 0 1 19 0v9" stroke="#fff" stroke-width="4"/>
+    <path d="M33.5 40v5" stroke="#396ef1" stroke-width="3.5"/><circle cx="33.5" cy="39" r="3" fill="#396ef1"/>
+  </g>
+  <g filter="url(#soft)" fill="#315ba8">
+    <ellipse cx="237" cy="357" rx="200" ry="32" opacity=".26" transform="rotate(10 237 357)"/>
+    <ellipse cx="490" cy="420" rx="88" ry="20" opacity=".28" transform="rotate(-10 490 420)"/>
+  </g>
+  <!-- A single projected display, keyboard and front edge. -->
+  <g transform="matrix(1 .20 .15 1 77 57)">
+    <rect x="5" y="-4" width="318" height="216" rx="16" fill="url(#rim)" stroke="#7590c2" stroke-width="1.5"/>
+    <rect width="318" height="216" rx="15" fill="url(#edge)" stroke="#12254d" stroke-width="2"/>
+    <rect x="9" y="9" width="300" height="195" rx="8" fill="url(#screen)"/>
+    <circle cx="159" cy="4.8" r="1.6" fill="#98aace"/>
+    <path d="M17 9h63v195H17q-8 0-8-8V17q0-8 8-8" fill="#e2edff"/>
+    <g fill="#9db7e6"><circle cx="21" cy="21" r="3"/><circle cx="31" cy="21" r="3"/><circle cx="41" cy="21" r="3"/></g>
+    <rect x="15" y="35" width="59" height="19" rx="5" fill="#c1d7ff"/>
+    <path d="M23 44h6m-3-3v6m9-3h23" stroke="#366be5" stroke-width="2"/>
+    <path d="M22 69h34m-34 14h44m-44 14h28m-28 26h43m-43 14h30m-30 14h39" stroke="#a8bfe9" stroke-width="4"/>
+    <path d="M93 24h49m6 0h9" stroke="#97aace" stroke-width="5"/>
+    <circle cx="294" cy="24" r="5" fill="#cfddf7"/>
+    <rect x="188" y="39" width="105" height="20" rx="9" fill="#d8e6ff"/>
+    <path d="M200 49h58m7 0h15" stroke="#6997f5" stroke-width="4"/>
+    <rect x="96" y="70" width="185" height="82" rx="10" fill="url(#blue)"/>
+    <path d="m114 88 8 7-8 7m14 0h11" stroke="white" stroke-width="4"/>
+    <path d="M114 118h19m8 0h51m-78 14h41m8 0h63" stroke="#a6ceff" stroke-width="4"/>
+    <path d="M233 132h22m-54-14h16" stroke="#f2f7ff" stroke-width="4"/>
+    <rect x="96" y="166" width="196" height="26" rx="10" fill="#fff" stroke="#c4d6f6"/>
+    <path d="M106 179h6m-3-3v6m13-3h42" stroke="#b8caed" stroke-width="2.5"/>
+    <circle cx="279" cy="179" r="8" fill="#487ffa"/>
+    <path d="M279 183v-8m-3 3 3-3 3 3" stroke="white" stroke-width="1.5"/>
+  </g>
+  <path d="M23 333v7q0 9 13 12l292 59q12 2 21-5l79-63q3-3 2-10l-7-6Z" fill="url(#rim)" stroke="#829bc7" stroke-width="1.6"/>
+  <g transform="matrix(1 .20 -.8 .64 108 268)">
+    <rect width="325" height="110" rx="10" fill="url(#shell)" stroke="#90a9d6" stroke-width="1.8"/>
+    <rect x="15" y="8" width="295" height="59" rx="6" fill="url(#keys)"/>
+    <rect x="108" y="49" width="109" height="12" rx="3" fill="#9db1d6" stroke="#deebff"/>
+    <rect x="105" y="73" width="115" height="29" rx="6" fill="#d3dff4" stroke="#91a9d4"/>
+  </g>
+  <path d="m138 364 69 14" stroke="#93acd8" stroke-width="4"/>
+  <g transform="matrix(1 -.20 -.045 1 436 180)">
+    <rect x="6" y="3" width="140" height="258" rx="25" fill="url(#rim)" stroke="#748fc0" stroke-width="1.5"/>
+    <rect width="140" height="258" rx="25" fill="url(#edge)" stroke="#102143" stroke-width="2"/>
+    <rect x="7" y="7" width="126" height="244" rx="19" fill="url(#screen)"/>
+    <rect x="49" y="11" width="42" height="10" rx="5" fill="#1d2b49"/>
+    <path d="M19 36h12m-12 5h8m77-3h14" stroke="#8aabd9" stroke-width="2.7"/>
+    <path d="M62 38h19" stroke="#4264a1" stroke-width="4"/>
+    <rect x="46" y="58" width="75" height="25" rx="9" fill="#d8e6ff"/>
+    <path d="M57 70h52" stroke="#6698f7" stroke-width="4"/>
+    <rect x="18" y="95" width="104" height="61" rx="10" fill="url(#blue)"/>
+    <path d="m31 108 6 5-6 5m11 0h7" stroke="#fff" stroke-width="3"/>
+    <path d="M31 131h40m6 0h17m-63 11h19m7 0h49" stroke="#accfff" stroke-width="3.6"/>
+    <path d="M21 173h79m-79 11h58" stroke="#afc4ec" stroke-width="4"/>
+    <rect x="16" y="206" width="108" height="26" rx="11" fill="white" stroke="#c5d6f5"/>
+    <path d="M25 219h7m-3.5-3.5v7" stroke="#a4bce9" stroke-width="2.2"/>
+    <circle cx="110" cy="219" r="9" fill="#487ffa"/>
+    <path d="M110 223v-8m-3 3 3-3 3 3" stroke="#fff" stroke-width="1.6"/>
+    <rect x="48" y="242" width="44" height="3.5" rx="2" fill="#4c6088"/>
+    <path d="M144 66v30m-146-39v12m0 12v23" stroke="#475c81" stroke-width="3"/>
+  </g>
+</svg>
+</div>
+    <section>
+      <div class="trust">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.7 5.1v6.4q0 6.4 8.3 10.5 8.3-4.1 8.3-10.5V5.1Z"/><path d="m8.7 11.9 2.3 2.4 4.8-5.1"/></svg>
+        <span lang="zh-CN">端到端加密</span><span lang="en">End-to-end encrypted</span>
+      </div>
+      <h1 lang="zh-CN">随时随地，<br />连接你的 <em>DSH</em></h1>
+      <h1 lang="en">Your DSH,<br /><em>anywhere.</em></h1>
+      <p lang="zh-CN">在手机或电脑上继续你的 DeepSeek Harness 会话。优先直连，必要时通过你自己的中继连接。</p>
+      <p lang="en">Pick up a DeepSeek Harness session from your phone or another computer. Connect directly when possible, or through your own relay.</p>
+      <button type="button" id="connect-host">
+        <span class="ready" lang="zh-CN">连接主机</span><span class="ready" lang="en">Connect to a host</span>
+        <span class="busy" lang="zh-CN">正在打开…</span><span class="busy" lang="en">Opening…</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+      </button>
+      <div class="hint"><span lang="zh-CN">扫描二维码或粘贴一次性配对码</span><span lang="en">Scan a QR code or paste a one-time invite</span></div>
+      <div role="alert" class="failed">
+        <span lang="zh-CN">未能加载 DSH，请检查网络。</span><span lang="en">DSH couldn’t load. Check your connection.</span>
+        <button id="welcome-retry" type="button"><span lang="zh-CN">重新加载</span><span lang="en">Reload</span></button>
+      </div>
+    </section>
+  </main>
+  <aside>
+    <div class="setup-copy">
+      <strong lang="zh-CN">还没有配置主机？</strong><strong lang="en">Setting up your first host?</strong>
+      <span lang="zh-CN">在电脑上安装 DSH Connect 插件，然后在「主机」中生成邀请。</span>
+      <span lang="en">Install the DSH Connect plugin on your computer and create an invite in Hosts.</span>
+    </div>
+    <div class="setup-links">
+      <a lang="zh-CN" href="https://github.com/omnieleven/dsh-connect/blob/main/DESKTOP.zh-CN.md" target="_blank" rel="noopener noreferrer">安装指南<svg class="external" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+      <a lang="en" href="https://github.com/omnieleven/dsh-connect/blob/main/DESKTOP.md" target="_blank" rel="noopener noreferrer">Setup guide<svg class="external" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+      <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/omnieleven/dsh-connect" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 32 20" aria-hidden="true" fill="#ed7818" stroke="none"><path d="M1 17a5.4 5.4 0 0 1 6.6-6A8.1 8.1 0 1 1 23 8.4l-1.6 5.3-4 1 3.6.4-.6 2H1Z"/><path d="M22.1 17 24 9.5a7.4 7.4 0 0 1 7 7.5Z" fill="#f9aa4a"/></svg>
+        <span lang="zh-CN">部署中继</span><span lang="en">Deploy a relay</span>
+        <svg class="external" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+      </a>
+    </div>
+  </aside>
+  <footer>
+    <span lang="zh-CN">独立开源项目 · MIT 许可</span><span lang="en">Independent project · MIT license</span>
+    <div>
+      <a lang="zh-CN" target="_blank" rel="noopener noreferrer" href="https://github.com/omnieleven/dsh-connect/blob/main/SECURITY.zh-CN.md">安全说明</a>
+      <a lang="en" target="_blank" rel="noopener noreferrer" href="https://github.com/omnieleven/dsh-connect/blob/main/SECURITY.md">Security</a>
+      <a target="_blank" rel="noopener noreferrer" href="https://github.com/omnieleven/dsh-connect/releases/tag/v0.9.0">v0.9.0</a>
+    </div>
+  </footer>
+</div>
+<script>(()=>{function U(e=globalThis.location?.href){if(!e)return"/";let t=new URL(".",e).pathname;if(!/^\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*$/.test(t))throw Error("Unsupported site path");return t}function d(e,t=U()){return t==="/"?e:"dsh-site:"+t+":"+e}var S="dsh.connect.language";var _="dsh-relay:",N=_+"//";var O="dsh.connect.v1";var B=["auto","host",...Array.from({length:9},(e,t)=>String(t+14))];var H=1440*60*1e3;function L(){let e=document.getElementById("welcome"),t=document.getElementById("connect-host"),f=document.getElementById("welcome-language"),v=document.getElementById("welcome-retry"),y=d("dsh.connect.started"),g=d(S),p=!1,b=!1,E=!1,h,o;try{o=window.localStorage,b=o.getItem(y)==="1",p=d(O)in o,h=o.getItem(g)}catch{}let s=h==="zh"||h!=="en"&&/^zh/i.test(navigator.language),I=()=>{document.documentElement.lang=s?"zh-CN":"en",f.setAttribute("aria-label",s?"Switch to English":"\u5207\u6362\u81F3\u4E2D\u6587")};I(),f.onclick=()=>{s=!s,I();try{o.setItem(g,s?"zh":"en")}catch{}},v.onclick=()=>location.reload();function u(i){return new Promise((c,r)=>{i.onload=c,i.onerror=r,document.head.append(i)})}async function m(i){if(E)return;E=!0,t.disabled=!0,t.setAttribute("aria-busy","true"),f.disabled=!0,window.removeEventListener("hashchange",x);let c=document.getElementById("welcome-resources"),r=c.content.querySelector("link"),k=Array.from(c.content.querySelectorAll("script"),n=>{let l=document.createElement("script");return l.async=!1,l.type=n.type,l.integrity=n.integrity,l.src=new URL(n.getAttribute("src"),location.href).href,l}),[A,z,w]=k,a=document.createElement("link");a.rel="modulepreload",a.href=w.src,a.integrity=w.integrity,document.head.append(a),r.media="not all",r.href=new URL(r.getAttribute("href"),location.href).href;try{await Promise.all([u(r),u(A),u(z)]);let n=window.__DSH_CONNECT__;if(!n||!window.__DSH_BOOT__)throw Error("Incomplete DSH entry");i&&!n.getSnapshot().current&&!n.getSnapshot().review&&n.open(),r.media="all",await u(w);try{o.setItem(y,"1")}catch{}document.title==="DSH Connect"&&(document.title="DeepSeek Harness"),document.getElementById("welcome-style").remove(),e.remove(),c.remove()}catch{r.remove(),e.hidden=!1,e.dataset.failed="",v.focus()}finally{a.remove()}}let x=()=>{location.hash&&m(!1)},R=matchMedia("(display-mode: standalone)").matches||navigator.standalone;if(location.hash||p||b||R){m(!location.hash&&!p);return}e.hidden=!1,window.addEventListener("hashchange",x),t.onclick=()=>m(!0)}window.top===window?L():document.body.replaceChildren();})();
+</script></body>
+</html>

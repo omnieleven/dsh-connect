@@ -1,0 +1,23 @@
+{
+  "archive": "dsh-connect-web-0.9.0.zip",
+  "commit": "06178b03fc84915823b4444af0fb6e5fa94a4ca4",
+  "entry": "welcome.html",
+  "files": {
+    "apple-touch-icon.png": "30a68c6871fc3974968cd285c63c42ddc80aa0e4d37a349cb4dbe824fa52ab92",
+    "client.js": "6fc5d7083359f43b43d090e0d7c794c485ba6a0ce0bfe792d186c6e48fff9468",
+    "connect-sw.js": "ce6428e4f11ed524303dba4db61b8e327457d67821ae0f15469f4b2b7d9eeddf",
+    "dsh.css": "fdf651059392b6d8f2c1613e04faaaf6d796df264ed5a83d67994bb7a13807d1",
+    "dsh.js": "928719492d6f5e6334c6b9f9f9ac9baec5b6a7c5f1711287a03d623b20ee0a1d",
+    "favicon-dark.svg": "dde7db781f41e7aeb4709ff5485af2bdcf7f4b4ea81b4500cfd5df44efdbd817",
+    "favicon.svg": "9e983b4f649c25c6ca0623a50be1a6e705fd8f49f756638b980fa13b40575ab6",
+    "icon-192.png": "1c9743b57541af97dc3ebaa88292bd681f89933917190860650b95bcffef4d1f",
+    "icon-512.png": "8249e7d2dc370d9a7cfb3cd10da4c90aa33b62f8b60045d54c8e7a44e1c3e375",
+    "icon-maskable-512.png": "0b80994078a417bf33370e6c4e5b6174313bbece29ce7f3e8c6dc538d6ec46eb",
+    "index.html": "d576724281d5734f2f93dbbf179cc99f909ac726361a463e210fff3fa70f859b",
+    "licenses.txt": "73c99dd2cfe2fea17f24b57cad208c4669d289512fac1e7994717846e731dfe8",
+    "manifest.webmanifest": "2abdb018a1e6fa88beef3e3331c520cf3a933b6d805f0c556c0cd3a47c15ee6e",
+    "shell.js": "33195469d04e66153b0daa9424149f9e3534e786d7a604941bd7176c9576ae42"
+  },
+  "sha256": "2c9451ae6a52d3a6178b2c779a4670b4efe2605519757ae3856093d7f0a7db43",
+  "tag": "v0.9.0"
+}
