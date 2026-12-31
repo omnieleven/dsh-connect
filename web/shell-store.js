@@ -1,10 +1,11 @@
 // Cache Storage can evict the app's four static files while IndexedDB
 // survives. Keep one public, version-specific copy, never a navigation
 // response, request headers, host code, conversation or device identifier.
+import { siteKey, sitePath } from "./site.js";
 const store = "public";
 async function run(write, operation) {
   const db = await new Promise((resolve, reject) => {
-    const req = indexedDB.open("dsh.connect.static.v1", 1);
+    const req = indexedDB.open(siteKey("dsh.connect.static.v1"), 1);
     req.onupgradeneeded = () => req.result.createObjectStore(store);
     req.onerror = () => reject(req.error);
     req.onsuccess = () => resolve(req.result);
@@ -39,7 +40,9 @@ export async function preserve(app, cache) {
   const saved = await recover(app).catch(() => false);
   if (saved) return saved;
   const rows = await Promise.all(
-    app.files.map(async ([path]) => (await cache.match(path)).arrayBuffer()),
+    app.files.map(async ([path]) =>
+      (await cache.match(sitePath() + path.slice(1))).arrayBuffer(),
+    ),
   );
   if (!(await verifiedFiles(app.files, rows))) return;
   await run(true, (s) => {

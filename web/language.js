@@ -1,9 +1,12 @@
+import { siteKey } from "./site.js";
+
 // A browser preference fills in for the host only until the active DSH
 // profile supplies a language. Selecting it must never write to a host.
 export const languageKey = "dsh.connect.language";
 const preference = (value) =>
   value === "zh" || value === "en" ? value : undefined;
-export function browserLanguage(storage, target) {
+export function browserLanguage(storage, target, path) {
+  const eventKey = siteKey(languageKey, path);
   const listeners = new Set();
   let initial;
   try {
@@ -17,7 +20,7 @@ export function browserLanguage(storage, target) {
     for (const fn of listeners) fn();
   };
   target?.addEventListener("storage", (event) => {
-    if (event.key === languageKey || event.key === null) update(event.newValue);
+    if (event.key === eventKey || event.key === null) update(event.newValue);
   });
   return {
     getSnapshot: () => current,

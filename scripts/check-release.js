@@ -29,6 +29,8 @@ const { inspect, inspectText, history } = scanner(root, denyFile);
 if (full) history();
 if (pkg.version !== lock.version || pkg.version !== lock.packages[""].version)
   fail("Lockfile version mismatch");
+if (!pkg.engines.node.startsWith("^" + read(".node-version").trim() + " "))
+  fail("Cloudflare build version does not match the Node.js minimum");
 for (const item of Object.values(lock.packages)) {
   if (
     item.resolved &&
@@ -39,6 +41,8 @@ for (const item of Object.values(lock.packages)) {
 
 const source = new Set([
   ".github/workflows/checks.yml",
+  ".github/workflows/pages.yml",
+  ".github/pages/verify.py",
   ".github/workflows/release.yml",
   ".github/workflows/publish.yml",
   ".github/npm/README.md.in",
@@ -53,6 +57,7 @@ const source = new Set([
   ".github/release/package.py",
   ".github/release/publish.sh",
   ".gitignore",
+  ".node-version",
   "package-lock.json",
   "package.json",
   "README.md",
@@ -116,7 +121,18 @@ if (
   Object.keys(assets).some((route) => !routes.has(route))
 )
   fail("Unexpected public routes");
-const web = new Set([".nojekyll", "_headers"]);
+const web = new Set([".nojekyll", "_headers", "welcome.html"]);
+const welcome = read("dist/public/welcome.html");
+const bootstrap = welcome.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+if (
+  !bootstrap ||
+  !welcome.includes(
+    "'sha256-" + createHash("sha256").update(bootstrap).digest("base64") + "'",
+  ) ||
+  /script-src [^;]*'unsafe-inline'/.test(welcome) ||
+  !welcome.includes('<template id="welcome-resources">')
+)
+  fail("Missing or untrusted welcome page bootstrap");
 for (const [route, item] of Object.entries(assets)) {
   const file = route === "/" ? "index.html" : route.slice(1);
   if (!/^[a-z0-9.-]+$/i.test(file)) fail("Invalid asset route");
@@ -130,11 +146,11 @@ for (const [route, item] of Object.entries(assets)) {
     fail("Stale asset hash", file);
   if (item[2] && /\.(js|css)$/.test(route)) {
     const expected =
-      JSON.stringify(route + "?v=" + item[2]) +
+      JSON.stringify("." + route + "?v=" + item[2]) +
       ' integrity="sha256-' +
       createHash("sha256").update(bytes).digest("base64") +
       '"';
-    if (!assets["/"][1].includes(expected))
+    if (!assets["/"][1].includes(expected) || !welcome.includes(expected))
       fail("Missing startup integrity check", file);
   }
   web.add(file);

@@ -53,7 +53,11 @@ export function command(folder, ...args) {
 }
 export function issue(folder = dir) {
   const url = new URL(command(folder, "invite").split("\n").at(-1));
-  return (process.env.TEST_CLIENT || url.origin) + "/" + url.hash;
+  return (
+    (process.env.TEST_CLIENT
+      ? process.env.TEST_CLIENT + "/"
+      : url.origin + url.pathname) + url.hash
+  );
 }
 export async function deviceFor(page, folder = dir) {
   const host = hostConfig(folder).publicKey;

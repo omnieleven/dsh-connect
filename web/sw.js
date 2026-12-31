@@ -5,11 +5,21 @@ import {
   networkFallback,
 } from "./shell-store.js";
 import { offlinePage } from "./offline.js";
+import { siteKey, sitePath } from "./site.js";
 // Only the requesting tab can serve its own per-connection URLs. No
 // host selection, private response cache or keys live in the worker.
-self.addEventListener("install", (e) => e.waitUntil(self.skipWaiting()));
+const root = sitePath();
+const appDocument = (path) => path === root || path === root + "index.html";
+const belongs = (url) =>
+  url.origin === location.origin && appDocument(url.pathname);
+const assetURL = (path) => location.origin + root + path.slice(1);
+self.addEventListener("install", (e) => {
+  if (self.registration.scope !== location.origin + root)
+    return e.waitUntil(Promise.reject(Error("Invalid application scope")));
+  e.waitUntil(self.skipWaiting());
+});
 const app = __CONNECT_APP__;
-const cachePrefix = "dsh.connect.shell.";
+const cachePrefix = siteKey("dsh.connect.shell.", root);
 const cacheName = cachePrefix + app.id;
 const files = new Map(app.files);
 async function upgrade() {
@@ -27,7 +37,7 @@ async function complete() {
   if (!(await caches.has(cacheName))) return false;
   const cache = await caches.open(cacheName);
   const urls = new Set((await cache.keys()).map((r) => r.url));
-  return app.files.every(([path]) => urls.has(location.origin + path));
+  return app.files.every(([path]) => urls.has(assetURL(path)));
 }
 // Claiming a tab during activation can immediately trigger connect:prepare.
 // WebKit can append both concurrent addAll results to the same cache.
@@ -43,7 +53,7 @@ async function fillCache() {
     await cache.addAll(
       app.files.map(
         ([path, integrity]) =>
-          new Request(location.origin + path, {
+          new Request(assetURL(path), {
             integrity,
             credentials: "omit",
             redirect: "error",
@@ -59,7 +69,7 @@ self.addEventListener("message", (event) => {
   if (
     event.data?.type !== "connect:prepare" ||
     !event.source?.url ||
-    new URL(event.source.url).origin !== location.origin
+    !belongs(new URL(event.source.url))
   )
     return;
   preparing ??= prepare()
@@ -137,11 +147,12 @@ async function navigate(request, url) {
 }
 async function route(event, u) {
   const { request, clientId } = event;
-  const [, , sid, ...parts] = u.pathname.split("/");
+  const [, sid, ...parts] = u.pathname.slice(root.length).split("/");
   if (!clientId || !/^[a-f0-9]{32}$/.test(sid))
     return new Response(null, { status: 404 });
   const parent = await self.clients.get(clientId);
-  if (!parent) return new Response(null, { status: 410 });
+  if (!parent || !belongs(new URL(parent.url)))
+    return new Response(null, { status: 410 });
   const p = "/" + parts.join("/") + u.search;
   const bodyIn = await request.arrayBuffer();
   if (bodyIn.byteLength > 32 * 1024 * 1024)
@@ -184,16 +195,17 @@ async function route(event, u) {
 }
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
-  if (u.origin !== location.origin) return;
+  if (u.origin !== location.origin || !u.pathname.startsWith(root)) return;
+  const path = u.pathname.slice(root.length - 1);
   if (
-    u.pathname === "/" &&
+    appDocument(u.pathname) &&
     e.request.mode === "navigate" &&
     e.request.method === "GET"
   ) {
     e.respondWith(navigate(e.request, u));
-  } else if (e.request.method === "GET" && files.has(u.pathname + u.search)) {
-    e.respondWith(asset(e.request, u.pathname + u.search));
-  } else if (u.pathname.startsWith("/_dsh/")) {
+  } else if (e.request.method === "GET" && files.has(path + u.search)) {
+    e.respondWith(asset(e.request, path + u.search));
+  } else if (path.startsWith("/_dsh/")) {
     e.respondWith(route(e, u).catch(() => new Response(null, { status: 502 })));
   }
 });

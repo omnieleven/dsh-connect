@@ -20,7 +20,7 @@ h1{font-size:1.28rem;font-weight:560}
 p{color:color-mix(in srgb,CanvasText 74%,Canvas);font-size:.94rem}
 a{display:inline-block;background:CanvasText;color:Canvas;padding:10px 22px;border-radius:12px;text-decoration:none;font-size:.9rem}
 </style>
-<main><h1>${heading}</h1><p>${body}</p><a href="/">${zh ? "重试" : "Try again"}</a></main></html>`,
+<main><h1>${heading}</h1><p>${body}</p><a href="./">${zh ? "重试" : "Try again"}</a></main></html>`,
     {
       status: 503,
       headers: {

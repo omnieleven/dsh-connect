@@ -8,6 +8,7 @@ import {
   upgrade,
   upgradeLimiter,
   limits,
+  relayAssets,
   forward,
 } from "./routes.js";
 const rooms = new Map();
@@ -17,7 +18,10 @@ const ws = new WebSocketServer({
   maxPayload: limits.wire,
   perMessageDeflate: false,
 });
-const assets = JSON.parse(readFileSync("dist/assets.json"));
+const assets =
+  process.env.RELAY_ONLY === "1"
+    ? relayAssets
+    : JSON.parse(readFileSync("dist/assets.json"));
 const hash =
   process.env.HOST_HASH ||
   JSON.parse(

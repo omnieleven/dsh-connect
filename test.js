@@ -60,7 +60,15 @@ test("only the deployment credential can register a Host", async () => {
       null,
     );
 });
-import { endpoint, parseInvitation, validate } from "./ui/config.js";
+import {
+  endpoint,
+  parseInvitation,
+  parseRelayCode,
+  relayAccessAddress,
+  validate,
+  webAddress,
+} from "./ui/config.js";
+import { siteKey, sitePath } from "./web/site.js";
 import { acceptDevice, updateDevices, readDevices } from "./devices.js";
 import { createInvite } from "./admin.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -83,6 +91,41 @@ test("only HTTPS, WSS or local loopback endpoints", () => {
     "wss://example.org/direct",
   );
   assert.throws(() => endpoint("wss://example.org", "web"));
+});
+test("project invitations use the Web directory while host registration stays on the relay origin", (t) => {
+  const web = "https://app.example.org/dsh-connect";
+  const relay = "https://relay.example.org";
+  assert.equal(webAddress(web + "/"), web);
+  assert.equal(sitePath(web + "/index.html?x#invite"), "/dsh-connect/");
+  assert.equal(sitePath(web + "/connect-sw.js?v=1"), "/dsh-connect/");
+  assert.equal(siteKey(STORE, "/"), STORE);
+  assert.notEqual(siteKey(STORE, "/a/"), siteKey(STORE, "/b/"));
+  const cfg = { relay, token: "a".repeat(64), url: web };
+  assert.deepEqual(parseRelayCode(relayAccessAddress(cfg)), cfg);
+  assert.throws(() => endpoint(web));
+  for (const invalid of [
+    "//outside",
+    "/a/..",
+    "/%2fsecret",
+    "/a?b",
+    "/a#token",
+    "/a/./b",
+    "/x\\y",
+  ]) {
+    assert.throws(() => webAddress(web + invalid));
+  }
+  const dir = mkdtempSync(join(tmpdir(), "connect-pages-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const db = join(dir, "devices.json");
+  writeFileSync(db, JSON.stringify({ allowed: {} }));
+  const { link } = createInvite(
+    { ...cfg, publicKey: "c".repeat(64), name: "Test", room: "f".repeat(32) },
+    db,
+  );
+  assert(link.startsWith(web + "/#"));
+  const fragment = new URL(link).hash.slice(1);
+  assert.equal(parseInvitation(fragment).relay, relay);
+  assert(!Buffer.from(fragment, "base64url").toString().includes(cfg.token));
 });
 test("invites are single-use and no credentials go into shortcuts", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "dsh-test-")),
@@ -295,7 +338,12 @@ import {
   sessionRequests,
   withSettings,
 } from "./web/runtime.js";
-import { forgetStorage, hostStorage, readingWriter } from "./web/storage.js";
+import {
+  forgetStorage,
+  hostStorage,
+  readingWriter,
+  siteStorage,
+} from "./web/storage.js";
 test("reading follows the last active tab, independently of automatic connections", () => {
   const raw = memory();
   const early = readingWriter(raw, "a");
@@ -433,6 +481,14 @@ test(
 
 import { manifestReader, manifestUpdate } from "./plugin.js";
 
+test("private host requests cannot fall back to the static site without a controller", async () => {
+  const requests = sessionRequests(
+    { leaving: new AbortController(), requests: new AbortController() },
+    () => ({}),
+  );
+  await assert.rejects(requests.fetch("api"), { name: "AbortError" });
+});
+
 test("host teardown waits for RPC decoding and blocks old follow-up reads", async () => {
   const session = {
     leaving: new AbortController(),
@@ -569,25 +625,47 @@ test("script reuse requires authenticated data and a verified content digest", a
   assert.equal(calls, 2);
   assert.throws(() => scriptKey(url, "invalid", "A"));
 });
-test("host data is isolated even for identical session IDs and across tabs", () => {
-  class Store {
-    entries = new Map();
-    key(i) {
-      return Array.from(this.entries.keys())[i] ?? null;
-    }
-    get length() {
-      return this.entries.size;
-    }
-    setItem(k, v) {
-      this.entries.set(String(k), String(v));
-    }
-    getItem(k) {
-      return this.entries.get(String(k)) ?? null;
-    }
-    removeItem(k) {
-      this.entries.delete(k);
-    }
+class Store {
+  entries = new Map();
+  key(i) {
+    return Array.from(this.entries.keys())[i] ?? null;
   }
+  get length() {
+    return this.entries.size;
+  }
+  setItem(k, v) {
+    this.entries.set(String(k), String(v));
+  }
+  getItem(k) {
+    return this.entries.get(String(k)) ?? null;
+  }
+  removeItem(k) {
+    this.entries.delete(k);
+  }
+}
+test("project application storage keeps pairings, draft keys and deletion local to one install", () => {
+  const raw = new Store();
+  const one = siteStorage(raw, "/a/");
+  const two = siteStorage(raw, "/b/");
+  assert.equal(siteStorage(raw, "/"), raw);
+  raw.setItem(STORE, "root");
+  one[STORE] = "one";
+  two.setItem(STORE, "two");
+  hostStorage(one, "studio")["dsh.sessions.current"] = "draft";
+  assert.equal(hostStorage(two, "studio")["dsh.sessions.current"], undefined);
+  assert.equal(one.length, 2);
+  assert.equal(two[STORE], "two");
+  assert.equal(siteStorage(raw, "/a/")[STORE], "one");
+  one.clear();
+  assert.equal(one.length, 0);
+  assert.equal(two.getItem(STORE), "two");
+  assert.equal(raw.getItem(STORE), "root");
+  const rootHost = hostStorage(raw, "studio");
+  assert.deepEqual(Object.keys(rootHost), [STORE]);
+  rootHost.clear();
+  assert.equal(two.getItem(STORE), "two");
+});
+test("host data is isolated even for identical session IDs and across tabs", () => {
   const raw = new Store();
   const a = hostStorage(raw, "a"),
     b = hostStorage(raw, "b");
@@ -759,6 +837,22 @@ test("DSH translations cover both locales, routes, modes and connection failures
       used.push(match[1]);
   }
   for (const key of used) assert(Object.hasOwn(en, key), key);
+});
+test("language changes stay within the active Pages project", () => {
+  const events = new EventTarget();
+  const site = browserLanguage(new Store(), events, "/project/");
+  for (const path of ["/", "/other/", "/project/"]) {
+    events.dispatchEvent(
+      Object.assign(new Event("storage"), {
+        key: siteKey(languageKey, path),
+        newValue: "zh",
+      }),
+    );
+    assert.equal(
+      site.getSnapshot().value.preference,
+      path === "/project/" ? "zh" : undefined,
+    );
+  }
 });
 test("browser language can reset, sync tabs and still work without storage", () => {
   const store = new Map();

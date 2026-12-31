@@ -19,6 +19,10 @@ Before distributing files, run `npm run check:release -- --history --deny-file /
 
 ## Browser suite
 
+Check the homepage deployment path on a clean checkout after `npm ci`. Run `npx --no-install cf build`, `npx --no-install cf deploy --prebuilt --dry-run` and `npm run test:setup`. Repeat with `RELAY_ONLY=1` for the smaller Worker. The setup test uses a local Worker, a simulated dashboard update and a browser clipboard stub. No Cloudflare credentials are needed.
+
+Use `npm run test:browser -- scripts/split-test.js` for one static Web origin, two isolated browser profiles and two relay-only hosts. It checks invitation links and QR images, the WebSocket destinations, message replies, reload and the requests to the static site. Set `TEST_ENGINE=webkit` to run these two browser checks with Playwright WebKit.
+
 Install the matching DSH version and a Chromium browser. The suite uses CHROMIUM when set, then searches PATH, then uses Playwright’s browser. Set DSH_BIN to the executable if dsh is outside PATH. When using a Playwright installation with a shared browser directory, pass its absolute path in PLAYWRIGHT_BROWSERS_PATH. Run from a clean checkout with no user profile in the test directory.
 
 ```sh
@@ -73,6 +77,25 @@ Run `npm run test:browser -- scripts/continuity-test.js` for a synthetic multi-t
 
 The same test holds frames on both sockets to exercise a late original and a silent one. The marks `probe-slow`, `probe-kept` and `probe-replaced` distinguish a delayed probe, cancellation of the replacement, and a successful handoff.
 
+## GitHub Pages
+
+The public site serves the release’s `welcome.html` verbatim as `index.html` and copies 13 other runtime files. On first visit, only the introduction, icons and web manifest are requested. Choosing **Connect to a host** loads the integrity-checked DSH resources. Self-hosted sites and offline launches keep the direct entry. Both entries use the same pairing, host selection, workspace and transport code.
+
+Run `TEST_WEB_MODE=pages npm run test:browser -- scripts/split-test.js` to exercise a project URL without a root fallback or custom HTTP headers. Run with `TEST_ENGINE=webkit` for WebKit. Use an isolated account or a dedicated hostname for the public site. Other Pages projects on the same origin can access browser credentials.
+
+1. In **Settings → Pages**, select **GitHub Actions**. Verify a dedicated custom domain before pointing DNS to Pages. Enable HTTPS enforcement. Restrict the `github-pages` environment to the default branch and protect workflow edits.
+2. Run [Public Web](.github/workflows/pages.yml) from the default branch with a published stable release tag. Leave `deploy_sha256` empty to verify only. Review the source commit, the Web ZIP digest and the independent `version.json` digest in the summary.
+3. Enter the reviewed **Web ZIP** digest in `deploy_sha256` to publish that exact release. Deployment permissions are limited to the artifact publishing job. The site contains 14 public files from the archive plus `version.json`. The relay health file, hosting metadata, credentials and setup code stay off Pages. For rollback, repeat with a previously audited, project-compatible release.
+
+To audit independently, check out the exact release tag, install dependencies using `npm ci --ignore-scripts`, and run `npm run build`. Place the published Web ZIP and `SHA256SUMS` in a separate directory. Run these commands from that clean checkout with the release tag and the final HTTPS address in `TAG` and `SITE`. The first command requires a new output directory. Supply the resulting `manifest_sha256` from your build to the second command.
+
+```sh
+python3 .github/pages/verify.py prepare "$TAG" ../assets ../reviewed-site
+python3 .github/pages/verify.py audit "$SITE" "$MANIFEST_SHA256"
+```
+
+Compare the results to the job summaries of both the Release and Public Web builds. The live audit checks the entry point, static files and versioned URLs requested by browsers. It cannot guarantee future responses or the code delivered to a different browser. Builds through 0.8.0 only support a site root and cannot be published by this workflow.
+
 ## GitHub Releases
 
 Set the matching version in the package and lockfile. Update `.github/release/notes.md` and start it with `# DSH Connect vMAJOR.MINOR.PATCH`.
@@ -88,7 +111,7 @@ npm ci --ignore-scripts
 npm run build
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/../browsers"
 node node_modules/playwright-core/cli.js install chromium webkit
-python3 .github/release/package.py v0.8.0 ../assets
+python3 .github/release/package.py v0.9.0 ../assets
 (cd ../assets && sha256sum -c SHA256SUMS)
 TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.3.zip ../assets
 first="$DSH_BIN"

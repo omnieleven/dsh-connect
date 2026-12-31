@@ -1,12 +1,17 @@
-# DSH Connect 0.8.0
+# DSH Connect 0.9.0
 
 [English](RELEASE.md) · 简体中文
 
-## 一条私有地址接入主机
+## 公共 Web 连接自己的主机
 
-- 在「插件 → DSH Connect → 设置」中粘贴完整的 `dsh-relay:` 地址，核对公开站点并确认。「更多选项」支持手动输入密钥，已有主机可在本机复制私有地址。手机继续使用一次性邀请。[获取私有接入地址](README.zh-CN.md#获取私有中继接入地址)。
-- 已有主机保留原身份和设备授权。兼容 0.7.x 配置码与原中继。首次部署可选择为尚未配置的桌面插件创建独立主机。无图形界面时可通过标准输入将已核对的地址传给 `node manage.js init --relay-address`。
-- 新的 WebSocket 限流随服务端升级生效。标准 Cloudflare 部署会新增 `UPGRADES` 绑定，Node 在内存计数。详见[安全和额度说明](SECURITY.zh-CN.md)。
+- 首次访问公共站点时点「连接主机」，在 DSH 里扫码或粘贴一次性邀请。回访、打开邀请链接或从主屏幕启动时跳过介绍。
+- 可用 Cloudflare 一起部署 Web 和中继，也可只部署中继。激活页生成的私有接入地址只交给主机插件，请勿粘贴到公共站点。首次设置 Worker 机密见[部署并激活](README.zh-CN.md#部署并激活)。
+- 静态 Web 支持项目子目录。自托管默认直接进入 DSH。同一个 Web ZIP 还提供可选的介绍入口 `welcome.html`。可按[核验指南](CONTRIBUTING.zh-CN.md#github-pages)从标签重新构建，并逐个核对线上文件。
+
+## 已有用户
+
+- 无需强制升级中继。0.7.x 配置码和 0.8.0 私有接入地址仍然有效。沿用原站点和路径可保留授权，更换来源或项目路径需要重新配对。
+- 敏感主机建议使用自己控制的独立站点。端到端加密保护连接，网站提供的代码和已连接的插件仍能访问解密后的工作区。[安全说明](SECURITY.zh-CN.md)。
 
 ## 兼容范围
 
@@ -46,9 +51,9 @@
 
 ## 安装文件
 
-- `dsh-connect-0.8.0.zip` 包含源码和锁文件，用于[部署 Cloudflare 或 Node 服务](README.zh-CN.md)。
-- `dsh-connect-0.8.0.tgz` 包含主机插件和编译后的设置界面。在 [Desktop](DESKTOP.zh-CN.md) 或独立 DSH 项目中作为本地文件依赖安装。包元数据保留 `private`，避免意外发布到注册表。
-- `dsh-connect-web-0.8.0.zip` 只包含静态前端，解压到独立 HTTPS 站点根目录即可。中继和主机需要分别运行。
+- `dsh-connect-0.9.0.zip` 包含源码和锁文件，用于[部署 Cloudflare 或 Node 服务](README.zh-CN.md)。
+- `dsh-connect-0.9.0.tgz` 包含主机插件和编译后的设置界面。在 [Desktop](DESKTOP.zh-CN.md) 或独立 DSH 项目中作为本地文件依赖安装。包元数据保留 `private`，避免意外发布到注册表。
+- `dsh-connect-web-0.9.0.zip` 只包含静态前端，可部署在独立 HTTPS 站点根目录或项目子目录。中继和主机需要分别运行。
 
 从可信发布渠道取得 `SHA256SUMS`。将三个文件放到同一目录，在 Linux 运行 `sha256sum -c SHA256SUMS`，在 macOS 运行 `shasum -a 256 -c SHA256SUMS`。只下载一个文件时，可单独计算 SHA-256 并对照对应行。
 

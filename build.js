@@ -1,4 +1,4 @@
-import { assetHeaders, assetBody } from "./routes.js";
+import { assetHeaders, assetBody, relayAssets } from "./routes.js";
 import { dshRange, nativeAssets } from "./scripts/native.js";
 import { build } from "esbuild";
 import fs from "node:fs";
@@ -29,8 +29,14 @@ const assets = {
       "\n" +
       fs.readFileSync("THIRD_PARTY_NOTICES.txt", "utf8"),
   ],
-  "/health": ["application/json", '{"protocol":1}'],
+  ...relayAssets,
 };
+// Static file hosts may ignore _headers. Mirror the same policy in the
+// document, except for directives that require a real response header.
+const policy = assetHeaders(assets["/"], new URLSearchParams())[
+  "content-security-policy"
+].replace("; frame-ancestors 'none'", "");
+assets["/"][1] = assets["/"][1].replace("__CONNECT_CSP__", policy);
 // Keep HTML and the Service Worker fresh. Only content-addressed public
 // resources are cacheable, never a tunnel request or a device key.
 for (const route of [
@@ -47,7 +53,7 @@ for (const route of [
   const hash =
     item[2] || createHash("sha256").update(item[1]).digest("hex").slice(0, 20);
   item[2] = hash;
-  const path = JSON.stringify(route);
+  const path = JSON.stringify("." + route);
   if (!assets["/"][1].includes(path))
     throw Error("Missing asset in entry point: " + route);
   const integrity = /\.(js|css)$/.test(route)
@@ -57,13 +63,58 @@ for (const route of [
     : "";
   assets["/"][1] = assets["/"][1].replaceAll(
     path,
-    JSON.stringify(route + "?v=" + hash) + integrity,
+    JSON.stringify("." + route + "?v=" + hash) + integrity,
   );
 }
 // Only these public, versioned bootstrap resources can be used for an
 // offline launch. The fallback document is compiled, never a navigation
 // response, so an invitation, session URL or server header cannot leak in.
 const entry = assets["/"][1];
+// The optional public entry uses the same integrity-checked resources. Keep
+// the four large DSH files inert until the visitor enters the workspace.
+const welcomeScript = (
+  await build({
+    entryPoints: ["web/welcome.js"],
+    bundle: true,
+    minify: true,
+    write: false,
+    platform: "browser",
+  })
+).outputFiles[0].text;
+const bootstrapHash = createHash("sha256")
+  .update(welcomeScript)
+  .digest("base64");
+const css = entry.indexOf('<link rel="stylesheet"');
+const end = entry.indexOf("</head>");
+if (css < 0 || end < css || /<\/script/i.test(welcomeScript))
+  throw Error("Unexpected public entry point");
+const welcome =
+  entry
+    .slice(0, css)
+    .replace(
+      "script-src 'self'",
+      "script-src 'self' 'sha256-" + bootstrapHash + "'",
+    )
+    .replace("<title>DeepSeek Harness</title>", "<title>DSH Connect</title>") +
+  '<style id="welcome-style">' +
+  get("welcome.css") +
+  "</style>\n" +
+  entry.slice(end).replace(
+    "</body>",
+    () =>
+      '<template id="welcome-resources">' +
+      entry.slice(css, end) +
+      "</template>\n" +
+      get("welcome.html")
+        .replace("__CONNECT_ARTWORK__", () => get("devices.svg"))
+        .replaceAll(
+          "__CONNECT_VERSION__",
+          JSON.parse(fs.readFileSync("package.json")).version,
+        ) +
+      "<script>" +
+      welcomeScript +
+      "</script></body>",
+  );
 const fallback = {
   html: entry,
   headers: assetHeaders(assets["/"], new URLSearchParams()),
@@ -112,6 +163,9 @@ fs.writeFileSync(
   ].join("\n"),
 );
 fs.writeFileSync("dist/public/.nojekyll", "");
+// Static hosting only. The self-hosted relay and the offline shell always
+// use the original direct entry and never depend on the introduction.
+fs.writeFileSync("dist/public/welcome.html", welcome);
 await build({
   entryPoints: ["server.js"],
   platform: "node",

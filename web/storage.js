@@ -1,3 +1,5 @@
+import { siteKey } from "./site.js";
+
 // DSH persists sessions by session ID alone. Two workstations may have the
 // same ID (e.g. a restored backup). Keep host data separate while retaining
 // the user's browser-wide layout, shortcuts and Connect pairings.
@@ -37,14 +39,27 @@ export function readingWriter(raw, host) {
 }
 export function hostStorage(raw, host) {
   const scope = prefix(host);
-  const key = (k) => (scoped(String(k)) ? scope + String(k) : String(k));
+  return storageView(raw, scope, scoped);
+}
+
+export function siteStorage(raw, path) {
+  return path === "/" ? raw : storageView(raw, siteKey("", path), () => true);
+}
+
+function storageView(raw, scope, useScope) {
+  const key = (k) => (useScope(String(k)) ? scope + String(k) : String(k));
   function keys() {
     const result = [];
     for (let i = 0; i < raw.length; i++) {
       const k = raw.key(i);
       if (k === null) continue;
       if (k.startsWith(scope)) result.push(k.slice(scope.length));
-      else if (!k.startsWith("dsh.host.") && !scoped(k)) result.push(k);
+      else if (
+        !k.startsWith("dsh.host.") &&
+        !k.startsWith("dsh-site:") &&
+        !useScope(k)
+      )
+        result.push(k);
     }
     return result;
   }

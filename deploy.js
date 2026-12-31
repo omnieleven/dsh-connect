@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { text, configDir, report } from "./scripts/cli.js";
 import { desktopDestination } from "./scripts/provision.js";
-import { relayAddress, webAddress } from "./ui/config.js";
+import { relayAddress, relayOrigin, webAddress } from "./ui/config.js";
 
 const args = process.argv.slice(2);
 const dry = args.includes("--dry-run");
@@ -101,7 +101,6 @@ async function deploy() {
         "请检查 RELAY_NAME，仅使用小写字母、数字和连字符。",
       ),
     );
-  run(["build.js"]);
   const cli = "node_modules/cf/bin/cf";
   if (!dry && !process.env.CLOUDFLARE_API_TOKEN && !process.env.SKIP_LOGIN)
     run([cli, "auth", "login"]);
@@ -126,7 +125,20 @@ async function deploy() {
       );
     if (!cfg.relay || cfg.relay === cfg.url)
       run(["manage.js", "set", "relay", "https://" + domain]);
-    run(["manage.js", "set", "url", "https://" + domain]);
+    run([
+      "manage.js",
+      "set",
+      "url",
+      process.env.RELAY_ONLY === "1" ? "" : "https://" + domain,
+    ]);
+  } else if (
+    process.env.RELAY_ONLY === "1" &&
+    cfg.url &&
+    new URL(cfg.url).pathname === "/" &&
+    relayOrigin(cfg.url) === relayOrigin(relayAddress(cfg))
+  ) {
+    // Don't issue links to the Web origin just removed. Keep external sites.
+    run(["manage.js", "set", "url", ""]);
   }
   await finish(JSON.parse(readFileSync(path)));
 }

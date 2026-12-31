@@ -1,6 +1,7 @@
 import { scanImage, scanCamera } from "./scan.js";
 import { ensureWorker, installWindow, cachePreparation } from "./app.js";
-import { forgetStorage, readingWriter } from "./storage.js";
+import { forgetStorage, readingWriter, siteStorage } from "./storage.js";
+import { appWorker, siteKey, sitePath } from "./site.js";
 import { browserLanguage } from "./language.js";
 import { browserRuntime } from "./runtime.js";
 import { createWebConnectionRpc } from "@deepseek-ai/dsh-client-connection/src/client/rpc.ts";
@@ -20,9 +21,11 @@ import { lock } from "./guard.js";
 import { installReading } from "./reading.js";
 function main() {
   mark("boot");
+  const root = sitePath();
   const fragment = location.hash.slice(1);
   const mode = new URL(location.href).searchParams.get("mode");
-  if (location.hash || location.search) history.replaceState(null, "", "/");
+  if (location.hash || location.search || location.pathname !== root)
+    history.replaceState(null, "", root);
   installWindow();
   let worker;
   try {
@@ -39,9 +42,15 @@ function main() {
   const links = new Map();
   let storage;
   try {
-    storage = window.localStorage;
+    storage = siteStorage(window.localStorage, root);
+    if (root !== "/")
+      Object.defineProperty(window, "localStorage", {
+        configurable: true,
+        enumerable: true,
+        get: () => storage,
+      });
   } catch {}
-  const language = browserLanguage(storage, window);
+  const language = browserLanguage(storage, window, root);
   const runtime = browserRuntime(language, createWebConnectionRpc);
   const model = createModel({
     storage,
@@ -120,7 +129,9 @@ function main() {
   const prepareShell = cachePreparation(
     worker,
     () =>
-      navigator.onLine !== false && model.api.getSnapshot().hosts.length > 0,
+      appWorker(worker.controller) &&
+      navigator.onLine !== false &&
+      model.api.getSnapshot().hosts.length > 0,
   );
   worker?.addEventListener("controllerchange", prepareShell);
   let choosing = false;
@@ -138,18 +149,19 @@ function main() {
   window.addEventListener("hashchange", () => {
     const hash = location.hash.slice(1);
     if (!hash) return;
-    history.replaceState(null, "", "/");
+    history.replaceState(null, "", root);
     model.visit(hash);
   });
   window.addEventListener("storage", (e) => {
     if (
-      e.key !== STORE &&
-      e.key !== PREVIEW &&
-      e.key !== READING_SIZE &&
+      e.key !== siteKey(STORE, root) &&
+      e.key !== siteKey(PREVIEW, root) &&
+      e.key !== siteKey(READING_SIZE, root) &&
       e.key !== null
     )
       return;
-    if (e.key === null || (e.key === STORE && !e.newValue)) removeCache();
+    if (e.key === null || (e.key === siteKey(STORE, root) && !e.newValue))
+      removeCache();
     const current = model.api.getSnapshot().current;
     try {
       model.refresh();
@@ -169,6 +181,7 @@ function main() {
     }
   });
   worker?.addEventListener("message", (e) => {
+    if (!appWorker(e.source) || e.source !== worker.controller) return;
     if (e.data?.sid && links.has(e.data.sid)) links.get(e.data.sid).request(e);
     else if (e.data?.sid && e.ports[0]) {
       e.ports[0].postMessage({
@@ -269,7 +282,7 @@ function main() {
         unavailable(e);
       },
       sid,
-      prefix: "/_dsh/" + sid + "/",
+      prefix: root + "_dsh/" + sid + "/",
       host: info.host,
       leaving: new AbortController(),
       requests: new AbortController(),
@@ -648,4 +661,10 @@ function main() {
   }
 }
 
-main();
+// Static hosts such as GitHub Pages cannot send a frame-ancestors header.
+// In a frame, never read stored pairings, parse an invite or dial a host.
+if (window.top === window) main();
+else {
+  window.stop();
+  document.body.replaceChildren();
+}

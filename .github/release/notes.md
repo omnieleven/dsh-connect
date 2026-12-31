@@ -1,24 +1,26 @@
-# DSH Connect v0.8.0
+# DSH Connect v0.9.0
 
-## One private relay address
+## Public Web and self-hosted relays
 
-- Paste the private `dsh-relay:` address in **Plugins → DSH Connect → Settings**. Verify the public origins before saving. Existing 0.7.x setup codes, relays, identities and pairings keep working.
-- Copy from **More options** on a configured local Desktop or run `node manage.js relay-address --copy` in the deployment directory. A new local Desktop can be provisioned during deployment. Use only a one-time invite for phones.
-- Keep this address private. It authorizes new hosts. Updating the relay adds separate upgrade limits for host registrations, joins and invalid attempts on Cloudflare Workers and self-hosted Node.
+- Open the public Web client and choose **Connect to a host**. Scan a one-time invitation or paste it in the DSH pairing dialog. Direct invitation links, repeat visits and installed apps skip the introduction.
+- Use [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/omnieleven/dsh-connect) for a personal site and relay or just the relay. Complete the one-time activation in your Worker settings. Keep the private relay address on the host.
+- Host the static client at an HTTPS site root or project path. The optional welcome page and direct entry share one client. Existing pairings stay at the original address. A different site or path requires a new pairing.
+- The public build is checked against the Web ZIP, tagged source and a file-by-file manifest. Only pair with a Web publisher and plugins you trust. See the [deployment and verification guide](https://github.com/omnieleven/dsh-connect/blob/v0.9.0/CONTRIBUTING.md#github-pages).
 
-## 一条私有中继地址
+## 公共 Web 与自托管中继
 
-- 在「插件 → DSH Connect → 设置」粘贴 `dsh-relay:` 私有接入地址并核对目标后保存。兼容 0.7.x 的配置码、中继、主机身份和设备授权。
-- 在已有主机的「更多选项」里复制，或在原部署目录运行 `node manage.js relay-address --copy`。首次部署可选择直接配置本机的桌面插件。手机只使用一次性邀请。
-- 私有地址可授权新主机，请妥善保管。中继升级后，Cloudflare Workers 和自托管 Node 都会分别限制主机注册、客户端接入和无效请求的频率。
+- 首次打开公共 Web，点「连接主机」，在 DSH 原有的配对弹窗扫码或粘贴一次性邀请。邀请链接、再次访问和主屏幕应用跳过介绍。
+- 可用 [Cloudflare 部署按钮](https://deploy.workers.cloudflare.com/?url=https://github.com/omnieleven/dsh-connect) 一起部署 Web 和中继，或只部署中继。首次在 Worker 设置里完成激活。私有接入地址只交给主机插件。
+- 静态 Web 支持 HTTPS 根目录和项目子目录。介绍页与直接入口共用同一客户端。原地址保留已有配对，换站点或目录需要重新配对。
+- 公共站点支持按标签源码、Web ZIP 和清单逐文件核验。请只信任可靠的网页发布者和插件。详见[部署和独立核验](https://github.com/omnieleven/dsh-connect/blob/v0.9.0/CONTRIBUTING.zh-CN.md#github-pages)。
 
 ## Downloads · 下载
 
 | File | Use | 用途 |
 | --- | --- | --- |
-| `dsh-connect-0.8.0.zip` | Source, lockfile and deployment instructions | 源码、锁文件和部署说明 |
-| `dsh-connect-0.8.0.tgz` | Plugin with the compiled Desktop client and settings | 插件和已构建的桌面客户端与设置界面 |
-| `dsh-connect-web-0.8.0.zip` | Static Web client for an HTTPS site root | 独立 HTTPS 站点根目录的静态前端 |
+| `dsh-connect-0.9.0.zip` | Source, lockfile and deployment instructions | 源码、锁文件和部署说明 |
+| `dsh-connect-0.9.0.tgz` | Plugin with the compiled Desktop client and settings | 插件和已构建的桌面客户端与设置界面 |
+| `dsh-connect-web-0.9.0.zip` | Static Web client for an HTTPS site or project directory | 支持根目录和项目目录的静态前端 |
 | `SHA256SUMS` | Checksums for these three files | 上述三个文件的校验值 |
 
 Verify the named assets with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. GitHub also generates its own source archives. The checksums below apply to the named uploads.

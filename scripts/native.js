@@ -147,15 +147,16 @@ function appAssets(front) {
     const data = fs.readFileSync(front + file);
     const url = "/" + file;
     assets[url] = ["image/png", data.toString("base64"), rev(data), "base64"];
-    return url + "?v=" + assets[url][2];
+    return "." + url + "?v=" + assets[url][2];
   };
   icon("apple-touch-icon.png");
   const app = {
-    id: "/",
+    // Omitting id uses the resolved start URL. An explicit "./" id is
+    // origin-relative and would collide with other project apps.
     name: manifest.name,
     short_name: manifest.short_name,
-    start_url: "/",
-    scope: "/",
+    start_url: "./",
+    scope: "./",
     display: "standalone",
     background_color: manifest.background_color,
     theme_color: manifest.theme_color,

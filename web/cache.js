@@ -1,6 +1,7 @@
 // The Cache API holds public app assets only. A paired device's private
 // state uses a separate IndexedDB store and a non-exportable Web Crypto key.
-const name = "dsh.connect.cache.v1";
+import { siteKey } from "./site.js";
+const name = siteKey("dsh.connect.cache.v1");
 const store = "sealed";
 const utf8 = new TextEncoder();
 const octets = (hex) =>

@@ -6,11 +6,41 @@ DSH Connect 是采用 [MIT 许可](LICENSE) 的非官方自托管项目，与 De
 
 在 DSH Desktop 左侧栏底部点「主机」，即可连接其他电脑，或让可信设备连接到本机。手机和浏览器通过 Web App 使用同一套主机选择界面。
 
-**0.8.0** 支持用一条私有中继接入地址注册主机。已有 0.7.x 中继和配置码可继续使用，无需重新部署或配对。桌面端支持 DSH 0.4.0-rc.1 和 rc.2，Web 也可连接 0.3.0-rc.5 主机。后续 0.4.x 版本在连接时检查兼容性。
+[![部署到 Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/omnieleven/dsh-connect)
+
+在自己的 Cloudflare 账号中[部署并激活](#部署并激活) Web 应用和中继，无需命令行或自购域名。也可[分开部署](#分开部署)或使用[自己的服务器](#自托管和直连)。DSH 仍运行在你的电脑上，远程使用时电脑需要保持在线。
+
+**0.9.0** 新增 Cloudflare 部署按钮、独立中继和支持项目子目录的公共 Web 入口。兼容原有中继和主机配置。Desktop 支持 DSH 0.4.0-rc.1 和 rc.2，Web 也可连接 0.3.0-rc.5 主机。后续 0.4.x 在连接时检查兼容性。
 
 自行构建需要 Node.js 24.22.3 及以上的 24.x 版本或 26.13.1 及以上版本和 npm。Web 需要支持 Service Worker、WebSocket 的现代浏览器。配对授予完整主机操作权限，请先在隔离环境试用。
 
 > **Desktop 用户**可从插件页安装[带作用域的 npm 组合包](DESKTOP.zh-CN.md)。GitHub Release 的原版文件包使用本地路径和手动补丁。npm 上不带作用域的 `dsh-connect` 属于另一个项目。
+
+## 部署并激活
+
+1. 点击上方按钮，授权连接 GitHub 或 GitLab，在自己的 Cloudflare 账号中部署项目副本。打开部署后分配的 workers.dev **正式 HTTPS 地址**。临时预览地址不适合长期使用。
+2. 保持这个标签页打开。个人使用建议保留默认的「Web 应用和中继」，也可勾选「仅提供中继」。下载并妥善保管私有地址备份。注册密钥在当前浏览器生成，刷新页面后无法找回。
+3. 复制**自己在本页生成**的校验值。在 Cloudflare 控制台打开该 Worker →「设置 → 变量和机密」，添加名为 `CONNECT_SETUP` 的**机密**，粘贴以 `web:` 或 `relay:` 开头的校验值并部署。激活需要该 Worker 的编辑权限。切勿把私有接入地址上传到 Cloudflare 或放进 Git。
+4. 回到原标签页。若仍显示设置页，点「已部署，检查激活」。将私有接入地址复制到主机的「插件 → DSH Connect → 设置」。手机打开 Web 应用，在「添加主机」里扫描电脑「主机 → 连接到本机」生成的一次性邀请。
+
+无需注册 Connect 账号。请留意账号中的 Workers 和 Durable Objects 用量。已用命令行部署的用户可[沿用当前地址](#获取私有中继接入地址)。已设置 `HOST_HASH` 的 Worker 请勿再添加 `CONNECT_SETUP`。
+
+## 分开部署
+
+大家可以使用同一个静态网站，分别连接自己的中继。激活时勾选「仅提供中继」，将 Web 站点留空，就可以在可信的 Web 应用里扫码或粘贴配对码。希望用手机系统相机打开指定站点时，再填写包含项目目录的完整 HTTPS 地址。邀请中已包含中继地址。切勿将主机的私有接入地址粘贴到公共网站。
+
+- **只部署 Web**　运行 `npm run build` 后取 `dist/public/` 内的文件，或解压 [Releases](https://github.com/omnieleven/dsh-connect/releases/latest) 中对应的 `dsh-connect-web-<版本>.zip`。通过 HTTPS 直接提供静态文件。Cloudflare Pages 请保留 `_headers`。0.8.0 及更早的静态包需要放在站点根目录。
+- **只部署中继**　激活时勾选即可关闭 Web 路由。如需彻底移除 Web 静态资源，每次 Worker **构建**时设置 `RELAY_ONLY=1`，或用命令行执行 `RELAY_ONLY=1 npm run deploy`。使用 Node 时，给构建好的 `dist/server.cjs` 设置 `RELAY_ONLY=1` 和 `HOST_HASH` 即可运行。Docker 可添加 `-e RELAY_ONLY=1`。用 `/health` 检查中继状态。
+
+**只使用你信任的 Web 发布者及其更新。** 网页代码会处理解密后的会话和本地设备凭据。敏感主机建议使用自己控制的独立站点。更换站点或项目路径后需要重新配对。[了解安全边界](SECURITY.zh-CN.md)
+
+### GitHub Pages
+
+在电脑上选择「主机 → 连接到本机」。首次打开公共站点时点「连接主机」，扫描电脑上的二维码，或粘贴一次性配对码。邀请链接直接进入确认。配对后回访和主屏幕应用都直达 DSH。公共站点只提供 Web 客户端，主机和中继由你自己管理。
+
+[Public Web 工作流](.github/workflows/pages.yml) 仅发布静态客户端和 `version.json`。部署前逐个核对发布包和对应标签源码的构建结果，部署后核对线上文件。[发布与独立核验](CONTRIBUTING.zh-CN.md#github-pages)
+
+同一份客户端支持根目录和 `/dsh-connect/` 这样的项目路径。建议绑定只供这个应用使用的[已验证自定义域名](https://docs.github.com/zh/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages)。默认地址下，同一主机名的其他 Pages 项目也能访问同源浏览器存储。目录无法隔离不受信任的脚本。
 
 ## 先选择主机类型
 
@@ -34,7 +64,7 @@ DSH Connect 是采用 [MIT 许可](LICENSE) 的非官方自托管项目，与 De
 - **已有桌面主机**　在「更多选项 → 复制中继接入地址」中确认。本机进程直接写入系统剪贴板。建议关闭剪贴板历史和跨设备同步，用后清空。
 - **保留着原部署目录**　沿用原来的 `CONNECT_DIR`，运行 `node manage.js relay-address --copy`。macOS 和 Windows 使用系统剪贴板工具，Linux 需要 `wl-copy`、`xclip` 或 `xsel`。没有图形界面时，可在可信的私有目录运行 `(umask 077 && set -C && node manage.js relay-address > relay-access.txt)`，安全传输文件后及时删除。命令会拒绝将私有地址直接显示在终端。
 - **仍用 0.7.x**　在 macOS 原部署目录运行 `node manage.js relay-code | pbcopy`。整行旧配置码可直接粘贴到新旧插件的中继输入框。新版 `dsh-relay://` 格式需要 0.8.0 及以上插件。手头已有单独密钥时，可在「更多选项」填写。
-- **首次部署**　若当前用户的默认 Desktop 配置中已安装带作用域的插件，且没有主机配置或环境覆盖，终端会提示按回车接入本机。重启 Desktop 生效。新主机有独立的身份、房间和空设备列表。也可稍后运行 `node manage.js connect-desktop`，或部署时明确指定 `npm run deploy -- --connect-desktop`。要复制地址可改用 `--copy`。非交互部署默认只显示公开入口和操作提示。
+- **首次用命令行部署**　若当前用户的默认 Desktop 配置中已安装带作用域的插件，且没有主机配置或环境覆盖，终端会提示按回车接入本机。重启 Desktop 生效。新主机有独立的身份、房间和空设备列表。也可稍后运行 `node manage.js connect-desktop`，或部署时明确指定 `npm run deploy -- --connect-desktop`。要复制地址可改用 `--copy`。非交互部署默认只显示公开入口和操作提示。
 
 此地址长期有效，持有者可以注册主机。请勿用浏览器打开，或放入聊天、二维码、命令参数和 CI 日志。手机使用「主机 → 连接到本机」生成的一次性邀请。如果所有主机和备份都已丢失注册密钥，公开站点和服务端摘要无法找回它，需要轮换注册凭据并更新各主机。详见[安全说明](SECURITY.zh-CN.md)。
 
@@ -109,7 +139,7 @@ macOS 可运行 deploy.command，Windows 可运行 deploy.cmd，脚本会安装�
 
 部署脚本会创建 `UPGRADES` 限流绑定、`ROOM` Durable Object 和 `HOST_HASH`。手动管理 Worker 时，为 `UPGRADES` 选择独立数字命名空间，并设置每 60 秒 60 次的简单限额。只替换旧版脚本时，会退回到每个 Worker 运行实例分别计数。详见[资源限制](SECURITY.zh-CN.md)。
 
-使用正式域名时，在 Worker 设置中添加 Custom Domain。要同时迁移两项服务，请分别执行 `node manage.js set relay https://dsh.example.org` 和 `node manage.js set url https://dsh.example.org`，再重启主机。只改 `url` 不影响中继。默认部署使用 workers.dev，无需自购域名。后续部署会保留已有 HTTPS 入口。
+使用正式域名时，在 Worker 设置中添加 Custom Domain。要同时迁移两项服务，请分别执行 `node manage.js set relay https://dsh.example.org` 和 `node manage.js set url https://dsh.example.org`，再重启主机。只改 `url` 不影响中继。默认部署使用 workers.dev，无需自购域名。后续合并部署会保留已有 HTTPS 入口。切换到纯中继时，命令行会清除与中继同址的 Web 入口，保留独立站点。
 
 主机脚本调用 `dsh web --patch <路径> --no-open --host 127.0.0.1 --port 3080`。自定义端口用 DSH_PORT。可设置 DSH_BIN 指向可执行文件，PROJECT 指向启动目录。在没有 xdg-user-dir 的 Linux 上，初始化时设置 DOCUMENTS_DIR 为用户项目目录的绝对路径，DSH 会在其中创建自己的默认工作区。主机使用当前用户的 DSH 配置，首次需要登录 DeepSeek 或在 DSH 内设置模型凭据。
 
@@ -118,7 +148,7 @@ macOS 可运行 deploy.command，Windows 可运行 deploy.cmd，脚本会安装�
 为新独立主机接入已有中继时，在单独的项目中安装文件包，将 `CONNECT_DIR` 设为 `node_modules` 外全新私有目录的绝对路径。核对接入地址后从私有文件通过标准输入传入。已有主机沿用原目录即可。受管环境仍可使用 `RELAY_SECRET` 和 `init --relay`。
 
 ```sh
-npm install ./dsh-connect-0.8.0.tgz
+npm install ./dsh-connect-0.9.0.tgz
 node node_modules/dsh-connect/manage.js init --relay-address Studio < relay-access.txt
 node node_modules/dsh-connect/start.js
 ```
@@ -162,7 +192,7 @@ docker build -t dsh-connect .
 docker run --rm -p 127.0.0.1:3000:3000 -e HOST_HASH="$(node -p "require('./.private/server.json').hash")" dsh-connect
 ```
 
-- 单独托管时把 dist/public 的内容放在 HTTPS 独立域名根路径。用 `node manage.js set url https://app.example.org` 和 `node manage.js set relay wss://relay.example.org` 分开配置。根路径必须能直接提供 `/connect-sw.js` 和打包的静态资源，不能用 SPA 回退页代替它们。Service Worker 使用根作用域，只转发 `/_dsh/<连接标识>/` 下的请求。构建产物附带 Cloudflare Pages 的 `_headers`，其他服务器可参照配置。GitHub Pages 需要独立域名或根站点，仓库子路径不受支持。
+- Web 单独托管时，可执行 `node manage.js set url https://app.example.org/dsh-connect/` 和 `node manage.js set relay wss://relay.example.org` 分开配置。中继地址只接受站点根地址。Web 应用的目录必须能直接提供 `connect-sw.js` 和打包资源，不能使用 HTML 回退页代替它们。Service Worker 只在该目录内提供会话转发。
 - 主机和中继在同机时可设 HOST_RELAY=http://127.0.0.1:3000，仅改变主机出站路径。若需 HTTPS 代理，主机另设 CONNECT_PROXY。不要代理本地 DSH 的 3080 端口。
 - 使用 `node manage.js set name 名称` 更名。为已有中继的主机增加直连可使用 `node manage.js set direct wss://direct.example.org/socket`，并在启动时提供 `DIRECT_PORT`。启动和签发邀请时使用 `DIRECT_ONLY=1` 可停用中继注册并从新邀请中移除中继。
 - 默认不使用第三方 STUN，可通过 `node manage.js set stun stun:stun.example.org:3478` 或 `node manage.js set rtc off` 调整。没有内置 TURN 服务。
