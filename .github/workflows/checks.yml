@@ -15,6 +15,19 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Build a relay without the Web bundle
+        env:
+          RELAY_ONLY: '1'
+        run: |
+          npx --no-install cf build
+          test ! -e dist/assets.json
+          npm run test:setup
+          npm run test:worker
+      - name: Check the default Deploy to Cloudflare commands
+        run: |
+          npx --no-install cf build
+          npx --no-install cf deploy --prebuilt --dry-run
+          npm run test:setup
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run deploy -- --dry-run

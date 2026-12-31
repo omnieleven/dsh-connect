@@ -14,11 +14,15 @@ import { gateway } from "./bridge.js";
 import { moduleCache, officialModule } from "./cache.js";
 import { mark } from "./link.js";
 import { watchPreview } from "./recent.js";
+import { appWorker, sitePath } from "./site.js";
 
 const prefix = "@deepseek-ai/dsh-";
 const hmr = prefix + "client-hmr";
 const runner = prefix + "cordis-client-runner";
 const join = (session, path) => {
+  // A tunnel URL must never fall through to the static file host if this
+  // document loses its controller or a different application takes over.
+  if (!appWorker(navigator.serviceWorker?.controller)) throw stopped();
   const url = new URL(path, new URL(session.prefix, location.origin));
   if (
     url.origin !== location.origin ||
@@ -224,7 +228,13 @@ export function browserRuntime(language, createRpc) {
     return next;
   };
   const link = document.createElement("base");
-  link.href = location.origin + "/";
+  const home = location.origin + sitePath();
+  // Resolve the page's icons, manifest and stylesheet once, before DSH
+  // redirects relative host requests to a session-specific base.
+  for (const tag of document.head.querySelectorAll("link[href]"))
+    if (tag.getAttribute("href") !== tag.href)
+      tag.setAttribute("href", tag.href);
+  link.href = home;
   document.head.prepend(link);
   const hooks = {
     loadBundle(url) {
@@ -719,7 +729,7 @@ export function browserRuntime(language, createRpc) {
         active = undefined;
         restoreStorage?.();
         restoreStorage = undefined;
-        link.href = location.origin + "/";
+        link.href = home;
         window.__DSH_TRANSPORT__ = hooks;
         root.inert = false;
         if (!sidebar) sidebar = await install();

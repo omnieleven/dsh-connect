@@ -5,6 +5,7 @@ import {
   relayAccessAddress,
   relayPrefix,
   parseRelayCode,
+  webAddress,
 } from "./ui/config.js";
 import { createInvite } from "./admin.js";
 import fs from "node:fs";
@@ -44,10 +45,10 @@ function name(value) {
 }
 function address(value, field) {
   try {
-    return endpoint(value, field === "url" ? "web" : field);
+    return field === "url" ? webAddress(value) : endpoint(value, field);
   } catch {
     invalid(
-      "Invalid address. Use HTTPS for the web origin and WSS or HTTPS for transport. Plain HTTP or WS is limited to loopback.",
+      "Invalid address. Use HTTPS for the Web App and WSS or HTTPS for transport. Plain HTTP or WS is limited to loopback.",
       "地址无效。Web 站点请使用 HTTPS，连接地址请使用 WSS 或 HTTPS。仅回环地址可使用 HTTP 或 WS。",
     );
   }
@@ -92,7 +93,7 @@ async function createHost() {
       "RELAY_SECRET 须为 64 位小写十六进制字符。",
     );
   const relayOnly = arg === "--relay";
-  const url = relayOnly ? "" : address(arg ?? "http://127.0.0.1:3000", "url");
+  const url = relayOnly ? "" : address(arg ?? "http://127.0.0.1:3000", "web");
   writeNewHost(
     dir,
     newHost({

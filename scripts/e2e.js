@@ -18,12 +18,14 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
+const splitTest = "scripts/split-test.js";
 const sessionTest = "scripts/session-test.js";
 const desktopTest = "scripts/desktop-session-test.js";
 const languageTest = "scripts/language-test.js";
 const routeTest = "scripts/route-test.js";
 const suite = [
   routeTest,
+  splitTest,
   desktopTest,
   sessionTest,
   "scripts/app-test.js",
@@ -44,7 +46,7 @@ const upgrade = args[0] === "--web-archive";
 if (upgrade)
   assert(
     args.length === 3 && args[1] && args[2],
-    "Pass the 0.7.0, 0.7.2 or 0.7.3 Web ZIP and candidate release directory",
+    "Pass the 0.7.0, 0.7.2, 0.7.3 or 0.8.0 Web ZIP and candidate release directory",
   );
 const selected = upgrade ? [sessionTest] : args;
 for (const name of selected)
@@ -94,15 +96,21 @@ function terminate() {
 }
 process.once("SIGTERM", terminate);
 process.once("SIGINT", terminate);
-async function fixture(label, direct, model, app, directOnly = false) {
-  const dir = join(root, app ? label + "-app" : label);
+async function fixture(
+  label,
+  direct,
+  model,
+  app,
+  { directOnly = false, split = false } = {},
+) {
+  const dir = join(root, label + (app ? "-app" : split ? "-split" : ""));
   const relay = await freePort();
   const second = app
     ? process.env.SECOND_DESKTOP_DSH_BIN
     : process.env.SECOND_DSH_BIN;
   const cfg = {
     ...env,
-    ...((direct || (app && label === "Office")) && second
+    ...((direct || ((app || split) && label === "Office")) && second
       ? { DSH_BIN: second }
       : {}),
     HOME: join(dir, "home"),
@@ -124,7 +132,8 @@ async function fixture(label, direct, model, app, directOnly = false) {
       "ws://127.0.0.1:" + cfg.DIRECT_PORT + "/",
       label,
     );
-  } else if (app) {
+  } else if (app || split) {
+    if (split) cfg.RELAY_ONLY = "1";
     manage("init", "--relay", origin, label);
     manage("set", "rtc", "off");
   } else manage("init", origin, label);
@@ -196,8 +205,17 @@ async function fixture(label, direct, model, app, directOnly = false) {
 }
 async function run(scripts, model, app = false) {
   if (!scripts.length) return;
-  const a = await fixture(model ? "Mobile" : "Studio", false, model, app);
-  const b = await fixture(model ? "Office" : "Laptop", !app, model, app);
+  const split = scripts.includes(splitTest);
+  const a = await fixture(model ? "Mobile" : "Studio", false, model, app, {
+    split,
+  });
+  const b = await fixture(
+    model ? "Office" : "Laptop",
+    !app && !split,
+    model,
+    app,
+    { split },
+  );
   const testEnv = {
     ...a,
     TEST_WEB_MODE: process.env.TEST_WEB_MODE || "standalone",
@@ -219,7 +237,7 @@ async function run(scripts, model, app = false) {
       script === languageTest
         ? await fixture("Language", false, false, false)
         : script === routeTest
-          ? await fixture("Direct", false, false, false, true)
+          ? await fixture("Direct", false, false, false, { directOnly: true })
           : a;
     const child = start(script, { ...testEnv, ...host });
     const [status] = await once(child, "exit");
@@ -241,9 +259,13 @@ try {
   // Keep the synthetic model and the conversations it creates out of every
   // other test, including tests of an unconfigured DSH account.
   await run(
-    tests.filter((name) => name !== sessionTest && name !== desktopTest),
+    tests.filter(
+      (name) =>
+        name !== sessionTest && name !== desktopTest && name !== splitTest,
+    ),
     false,
   );
+  if (tests.includes(splitTest)) await run([splitTest], true);
   if (tests.includes(sessionTest)) await run([sessionTest], true);
   // The older 0.3 Web fixture cannot run an in-app workspace. Test mixed
   // Desktop builds separately with SECOND_DESKTOP_DSH_BIN.

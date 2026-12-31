@@ -51,6 +51,7 @@ const references = new Set([
   "127.0.0.1",
   "registry.npmjs.org",
   "github.com",
+  "docs.github.com",
   "www.patreon.com",
   "opencollective.com",
   "ionicabizau.net",
@@ -60,6 +61,8 @@ const references = new Set([
   "www.apache.org",
   "creativecommons.org",
   "developers.cloudflare.com",
+  "deploy.workers.cloudflare.com",
+  "dash.cloudflare.com",
   "download.deepseek.com",
   "www.w3.org",
   "bit.ly",
@@ -68,6 +71,9 @@ const references = new Set([
   "docs.npmjs.com",
 ]);
 const generatedOrigins = new Set([
+  // Worker-only setup page adds dash.cloudflare.com and app.example.org.
+  "fWPjQ5op7Yt+2WI3pgwZOqpJPo33lGEuYLXNGvc2i4w=",
+
   // The split setup form adds only relay.example.org to the two sets below.
   "17inBmxgqhpa8y5IIaM1oGgkIEJ2QgQ0Yr0RYu5H28Y=",
   "ycidL1LaNaWaj+t1g4pDa/+PeYDsnOti82shwo3F2ts=",

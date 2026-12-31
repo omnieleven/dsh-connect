@@ -41,9 +41,10 @@ try {
   const manifest = await cdp.send("Page.getAppManifest");
   assert.deepEqual(manifest.errors, []);
   const app = JSON.parse(manifest.data);
-  assert.equal(app.start_url, "/");
-  assert.equal(app.scope, "/");
-  assert.equal(app.id, "/");
+  const start = new URL(app.start_url, manifest.url);
+  assert.equal(start.href, new URL("/", origin).href);
+  assert.equal(new URL(app.scope, manifest.url).href, start.href);
+  assert.equal(new URL(app.id ?? start, origin).href, start.href);
   assert.equal(app.display, "standalone");
   for (const icon of [
     ...app.icons,

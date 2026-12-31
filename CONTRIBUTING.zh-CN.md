@@ -17,6 +17,10 @@ Worker 测试在随机回环端口上启动 Miniflare，使用临时凭据，再
 
 ## 浏览器测试
 
+验证主页按钮的部署流程时，在全新源码目录运行 `npm ci`，再执行 `npx --no-install cf build`、`npx --no-install cf deploy --prebuilt --dry-run` 和 `npm run test:setup`。设置 `RELAY_ONLY=1` 后重复验证精简版 Worker。激活测试使用本地 Worker、模拟的控制台配置变更和测试剪贴板，无需 Cloudflare 凭据。
+
+单独运行 `npm run test:browser -- scripts/split-test.js`，可用同一个静态站点、两个独立浏览器配置和两台各自使用纯中继的主机，验证邀请链接、二维码、WebSocket 目标、消息回复、刷新恢复和静态站点收到的请求。这两项浏览器测试都可以设置 `TEST_ENGINE=webkit` 使用 Playwright WebKit。
+
 安装匹配版本的 DSH 和 Chromium 浏览器。测试优先使用 CHROMIUM 指定的可执行文件，其次从 PATH 中查找，最后使用 Playwright 安装的浏览器。dsh 不在 PATH 时，用 DSH_BIN 指定可执行文件。通过共享目录使用 Playwright 浏览器时，设置 PLAYWRIGHT_BROWSERS_PATH 为该目录的绝对路径。
 
 ```sh
@@ -75,6 +79,25 @@ node scripts/check-native.js NPM_A NPM_B NPM_C --mac-arm64 DESKTOP_A --mac-arm64
 
 测试还会分别延迟两个连接的响应，验证原连接迟到和失效时都只有一条通道接手应用流量。标记 `probe-slow`、`probe-kept` 和 `probe-replaced` 分别表示等待回应、保留原连接与备用连接接手。
 
+## GitHub Pages
+
+公共站点将发行包中的 `welcome.html` 原样作为 `index.html`，并逐个复制另外 13 个运行文件。首次加载只有介绍页、图标和应用清单。点「连接主机」后才会加载带完整性校验的 DSH 资源。自托管和离线启动继续使用直接入口。两种入口共用主机选择、配对、会话和传输代码。
+
+执行 `TEST_WEB_MODE=pages npm run test:browser -- scripts/split-test.js`，模拟没有根路径回退和自定义响应头的项目站点。设置 `TEST_ENGINE=webkit` 可用 WebKit 复测。公共站点建议使用独立主机名。同源的其他 Pages 项目能够访问浏览器凭据。
+
+1. 到「Settings → Pages」选择 GitHub Actions。先验证专用域名，再配置 DNS，开启强制 HTTPS。将 `github-pages` 部署环境限制到默认分支，并保护工作流变更。
+2. 在默认分支手动运行 [Public Web](.github/workflows/pages.yml)，指定已正式发布的稳定版标签。将 `deploy_sha256` 留空可仅验证。在摘要中核对源码提交、Web ZIP 校验值和独立生成的 `version.json` 校验值。
+3. 在 `deploy_sha256` 中填入已核对的 **Web ZIP** 校验值，才会发布这个版本。只有发布产物的任务有部署权限。站点包含压缩包里的 14 个公开文件和 `version.json`，不含中继健康检查文件、其他托管平台的配置、凭据或激活代码。需要回退时，用已审计且兼容项目目录的旧版本重复此流程。
+
+独立核验时，检出对应的发布标签，执行 `npm ci --ignore-scripts` 和 `npm run build`。在单独目录放好发布的 Web ZIP 和 `SHA256SUMS`。从干净的标签检出目录执行下列命令。`TAG` 是发布标签，`SITE` 是最终的 HTTPS 地址。第一个命令的输出目录必须是新目录，用它打印的 `manifest_sha256` 作为第二个命令的 `MANIFEST_SHA256`。
+
+```sh
+python3 .github/pages/verify.py prepare "$TAG" ../assets ../reviewed-site
+python3 .github/pages/verify.py audit "$SITE" "$MANIFEST_SHA256"
+```
+
+可将结果与 Release 和 Public Web 两次构建的任务摘要交叉核对。线上核验会检查入口、静态文件和浏览器实际使用的带版本号网址。结果只涵盖本次请求，无法保证未来的响应或其他浏览器收到的内容。0.8.0 及更早版本仅适用于站点根目录，此工作流会拒绝发布这些版本。
+
 ## GitHub Release
 
 在软件包和锁文件中设置相同版本。更新 `.github/release/notes.md`，以 `# DSH Connect v主版本.次版本.修订号` 开头。
@@ -90,7 +113,7 @@ npm ci --ignore-scripts
 npm run build
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/../browsers"
 node node_modules/playwright-core/cli.js install chromium webkit
-python3 .github/release/package.py v0.8.0 ../assets
+python3 .github/release/package.py v0.9.0 ../assets
 (cd ../assets && sha256sum -c SHA256SUMS)
 TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.3.zip ../assets
 first="$DSH_BIN"

@@ -1,11 +1,13 @@
 import { DurableObject } from "cloudflare:workers";
-import assets from "./dist/assets.json";
+import web from "virtual:connect-assets";
+import { workerSettings, setupResponse } from "./cloudflare/setup.js";
 import {
   assetBody,
   assetHeaders,
   upgrade,
   upgradeLimiter,
   limits,
+  relayAssets,
   forward,
 } from "./routes.js";
 // Custom deployments upgrading only the script may still have the 0.7
@@ -15,7 +17,10 @@ const reject = () => new Response(null, { status: 403 });
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    const item = assets[url.pathname];
+    const settings = workerSettings(env, !!web);
+    if (!settings || url.pathname === "/_setup/check")
+      return setupResponse(req, url, settings, !!web);
+    const item = (settings.web ? web : relayAssets)[url.pathname];
     if (Array.isArray(item))
       return new Response(assetBody(item), {
         headers: assetHeaders(item, url.searchParams),
@@ -25,7 +30,7 @@ export default {
     const who = await upgrade(
       req.url,
       req.headers.get("authorization"),
-      env.HOST_HASH,
+      settings.hash,
       (a, b) => crypto.subtle.timingSafeEqual(a, b),
       req.headers.get("CF-Connecting-IP") || "unknown",
       env.UPGRADES

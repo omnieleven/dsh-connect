@@ -1,0 +1,68 @@
+<div id="welcome" hidden>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 40 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round">
+        <path d="M16 24a8.6 8.6 0 0 1 0-12.2l6-6A8.6 8.6 0 0 1 34.2 18l-3.9 3.9" />
+        <path d="M24 16a8.6 8.6 0 0 1 0 12.2l-6 6A8.6 8.6 0 0 1 5.8 22l3.9-3.9" />
+      </svg>
+      DSH Connect
+    </div>
+    <nav>
+      <button type="button" id="welcome-language">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4.1" ry="9"/><path d="M3 12h18"/></svg>
+        <span lang="zh-CN">English</span><span lang="en">中文</span>
+      </button>
+      <a href="https://github.com/omnieleven/dsh-connect" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+        <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 .7C5.6.7.5 5.9.5 12.3c0 5.1 3.3 9.4 7.9 11 .6.1.8-.3.8-.6v-2.2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.4-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11.8 11.8 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.7 5.5-5.3 5.8.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6 4.6-1.6 7.9-5.9 7.9-11C23.5 5.9 18.4.7 12 .7Z"/></svg>
+        <span class="repo">GitHub</span>
+      </a>
+    </nav>
+  </header>
+  <main>
+    <div class="art" aria-hidden="true">__CONNECT_ARTWORK__</div>
+    <section>
+      <div class="trust">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.7 5.1v6.4q0 6.4 8.3 10.5 8.3-4.1 8.3-10.5V5.1Z"/><path d="m8.7 11.9 2.3 2.4 4.8-5.1"/></svg>
+        <span lang="zh-CN">端到端加密</span><span lang="en">End-to-end encrypted</span>
+      </div>
+      <h1 lang="zh-CN">随时随地，<br />连接你的 <em>DSH</em></h1>
+      <h1 lang="en">Your DSH,<br /><em>anywhere.</em></h1>
+      <p lang="zh-CN">在手机或电脑上继续你的 DeepSeek Harness 会话。优先直连，必要时通过你自己的中继连接。</p>
+      <p lang="en">Pick up a DeepSeek Harness session from your phone or another computer. Connect directly when possible, or through your own relay.</p>
+      <button type="button" id="connect-host">
+        <span class="ready" lang="zh-CN">连接主机</span><span class="ready" lang="en">Connect to a host</span>
+        <span class="busy" lang="zh-CN">正在打开…</span><span class="busy" lang="en">Opening…</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+      </button>
+      <div class="hint"><span lang="zh-CN">扫描二维码或粘贴一次性配对码</span><span lang="en">Scan a QR code or paste a one-time invite</span></div>
+      <div role="alert" class="failed">
+        <span lang="zh-CN">未能加载 DSH，请检查网络。</span><span lang="en">DSH couldn’t load. Check your connection.</span>
+        <button id="welcome-retry" type="button"><span lang="zh-CN">重新加载</span><span lang="en">Reload</span></button>
+      </div>
+    </section>
+  </main>
+  <aside>
+    <div class="setup-copy">
+      <strong lang="zh-CN">还没有配置主机？</strong><strong lang="en">Setting up your first host?</strong>
+      <span lang="zh-CN">在电脑上安装 DSH Connect 插件，然后在「主机」中生成邀请。</span>
+      <span lang="en">Install the DSH Connect plugin on your computer and create an invite in Hosts.</span>
+    </div>
+    <div class="setup-links">
+      <a lang="zh-CN" href="https://github.com/omnieleven/dsh-connect/blob/main/DESKTOP.zh-CN.md" target="_blank" rel="noopener noreferrer">安装指南<svg class="external" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+      <a lang="en" href="https://github.com/omnieleven/dsh-connect/blob/main/DESKTOP.md" target="_blank" rel="noopener noreferrer">Setup guide<svg class="external" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+      <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/omnieleven/dsh-connect" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 32 20" aria-hidden="true" fill="#ed7818" stroke="none"><path d="M1 17a5.4 5.4 0 0 1 6.6-6A8.1 8.1 0 1 1 23 8.4l-1.6 5.3-4 1 3.6.4-.6 2H1Z"/><path d="M22.1 17 24 9.5a7.4 7.4 0 0 1 7 7.5Z" fill="#f9aa4a"/></svg>
+        <span lang="zh-CN">部署中继</span><span lang="en">Deploy a relay</span>
+        <svg class="external" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>
+      </a>
+    </div>
+  </aside>
+  <footer>
+    <span lang="zh-CN">独立开源项目 · MIT 许可</span><span lang="en">Independent project · MIT license</span>
+    <div>
+      <a lang="zh-CN" target="_blank" rel="noopener noreferrer" href="https://github.com/omnieleven/dsh-connect/blob/main/SECURITY.zh-CN.md">安全说明</a>
+      <a lang="en" target="_blank" rel="noopener noreferrer" href="https://github.com/omnieleven/dsh-connect/blob/main/SECURITY.md">Security</a>
+      <a target="_blank" rel="noopener noreferrer" href="https://github.com/omnieleven/dsh-connect/releases/tag/v__CONNECT_VERSION__">v__CONNECT_VERSION__</a>
+    </div>
+  </footer>
+</div>

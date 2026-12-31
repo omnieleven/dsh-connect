@@ -1,50 +1,16 @@
-import { Miniflare, convertV4MiniflareOptions } from "miniflare";
+import { Miniflare } from "miniflare";
+import { workerOptions } from "./scripts/worker-fixture.js";
 import { randomBytes, createHash } from "node:crypto";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { checkRelay } from "./relay-test.js";
-import { limits } from "./routes.js";
+import { WebSocket } from "ws";
 
 // All fixtures are ephemeral. Never open deployment credentials here.
 const token = randomBytes(32).toString("hex");
-const config = JSON.parse(
-  readFileSync(".cloudflare/output/v1/workers/default/worker.config.json"),
-);
-const binding = config.env.UPGRADES;
-assert.equal(binding.type, "rate-limit");
-assert.match(binding.namespace, /^[1-9][0-9]*$/);
-assert.deepEqual(binding.simple, {
-  limit: limits.upgrades,
-  period: limits.period,
-});
+const hash = createHash("sha256").update(token).digest("hex");
 function makeWorker(legacy = false) {
-  return new Miniflare(
-    convertV4MiniflareOptions({
-      host: "127.0.0.1",
-      port: 0,
-      workers: [
-        {
-          name: "test",
-          modules: true,
-          scriptPath: ".cloudflare/output/v1/workers/default/bundle/index.js",
-          compatibilityDate: "2026-07-01",
-          durableObjects: { ROOM: { className: "Room", useSQLite: true } },
-          ratelimits: legacy
-            ? {}
-            : {
-                UPGRADES: {
-                  namespace_id: binding.namespace,
-                  simple: binding.simple,
-                },
-              },
-          bindings: {
-            HOST_HASH: createHash("sha256").update(token).digest("hex"),
-          },
-        },
-      ],
-    }),
-  );
+  return new Miniflare(workerOptions({ HOST_HASH: hash }, legacy));
 }
 const mf = makeWorker();
 const origin = (await mf.ready).origin;
@@ -63,7 +29,8 @@ if (process.argv.includes("--test")) {
   } finally {
     await legacy.dispose();
   }
-  process.env.HOST_HASH = createHash("sha256").update(token).digest("hex");
+  await activation();
+  process.env.HOST_HASH = hash;
   process.env.PORT = "0";
   process.env.BIND = "127.0.0.1";
   const { server } = await import("./server.js");
@@ -74,5 +41,86 @@ if (process.argv.includes("--test")) {
     await checkRelay(base, token);
   } finally {
     server.close();
+  }
+}
+
+// Exercise the shipped Worker code through a dashboard-style binding change.
+async function activation() {
+  const runtime = new Miniflare(workerOptions({ HOST_HASH: "" }));
+  const base = (await runtime.ready).origin;
+  const request = (path, options) => fetch(base + path, options);
+  const proof = (config) =>
+    request("/_setup/check", {
+      method: "HEAD",
+      headers: {
+        "X-Connect-Check": createHash("sha256").update(config).digest("hex"),
+      },
+    });
+  const code = "relay:" + hash;
+  const wsUrl =
+    base.replace("http:", "ws:") +
+    "/v1/host/" +
+    randomBytes(16).toString("hex");
+  try {
+    const initial = await request("/");
+    assert.match(initial.headers.get("cache-control"), /no-store/);
+    assert.match(
+      initial.headers.get("content-security-policy"),
+      /frame-ancestors 'none'/,
+    );
+    assert.match(await initial.text(), /CONNECT_SETUP/);
+    const insecure = await runtime.dispatchFetch("http://relay.example.org/");
+    assert.equal(insecure.status, 400);
+    assert(!(await insecure.text()).includes("/_setup/client.js"));
+    assert.equal(
+      (await request("/", { method: "POST", body: code })).status,
+      404,
+    );
+    assert.equal((await request("/health")).status, 404);
+    assert.equal((await proof(code)).status, 404);
+    const socket = new WebSocket(wsUrl, {
+      headers: { authorization: "Bearer " + token },
+    });
+    await assert.rejects(once(socket, "open"), /403/);
+    for (const bad of [
+      { CONNECT_SETUP: "bad" },
+      { HOST_HASH: "bad" },
+      { HOST_HASH: hash, CONNECT_SETUP: code },
+    ]) {
+      await runtime.setOptions(workerOptions(bad));
+      assert.equal((await request("/")).status, 503);
+      assert.equal((await request("/_setup/client.js")).status, 503);
+      assert.notEqual((await proof(code)).status, 204);
+      assert.notEqual((await request("/health")).status, 200);
+    }
+    await runtime.setOptions(workerOptions({ CONNECT_SETUP: code }));
+    assert.equal((await proof("web:" + hash)).status, 404);
+    assert.equal((await proof(code)).status, 204);
+    for (const path of [
+      "/",
+      "/client.js",
+      "/_setup/client.js",
+      "/connect-sw.js",
+    ])
+      assert.notEqual((await request(path)).status, 200);
+    assert.deepEqual(await (await request("/health")).json(), { protocol: 1 });
+    await checkRelay(base, token);
+    await runtime.setOptions(workerOptions({ CONNECT_SETUP: "web:" + hash }));
+    const full = process.env.RELAY_ONLY !== "1";
+    assert.equal((await proof("web:" + hash)).status, full ? 204 : 404);
+    if (full) {
+      const doc = await (await request("/")).text();
+      assert(
+        doc.includes("/client.js?v=") &&
+          !doc.includes(hash) &&
+          !doc.includes("CONNECT_SETUP"),
+      );
+      assert.notEqual((await request("/_setup/client.js")).status, 200);
+    }
+    console.log(
+      "Locked bootstrap, dashboard activation and deployment mode checks passed",
+    );
+  } finally {
+    await runtime.dispose();
   }
 }

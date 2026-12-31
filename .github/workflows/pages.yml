@@ -1,0 +1,125 @@
+name: Public Web
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published GitHub release (vMAJOR.MINOR.PATCH)
+        type: string
+        required: true
+      deploy_sha256:
+        description: Leave blank to verify only. Enter the reviewed Web ZIP SHA-256 to deploy.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-web
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      manifest: ${{ steps.prepare.outputs.manifest_sha256 }}
+    env:
+      TAG: ${{ inputs.tag }}
+      EXPECTED: ${{ inputs.deploy_sha256 }}
+    steps:
+      - name: Download a published stable release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ -z "$EXPECTED" || "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          gh release view "$TAG" --json isDraft,isPrerelease,tagName |
+            jq -e --arg t "$TAG" '.tagName == $t and (.isDraft or .isPrerelease | not)'
+          gh release download "$TAG" -p "dsh-connect-web-${TAG#v}.zip" -p SHA256SUMS -D "$RUNNER_TEMP/assets"
+          if [ -n "$EXPECTED" ]; then
+            printf '%s  %s\n' "$EXPECTED" "$RUNNER_TEMP/assets/dsh-connect-web-${TAG#v}.zip" | sha256sum -c -
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tools
+          sparse-checkout: .github/pages
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Rebuild a tag from default branch history without publishing credentials
+        working-directory: source
+        run: |
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$TAG^{commit}")"
+          git merge-base --is-ancestor HEAD "$GITHUB_SHA"
+          if [ "$(npm -v)" != 11.19.1 ]; then
+            npm install --global --ignore-scripts --no-fund --no-audit npm@11.19.1
+          fi
+          npm ci --ignore-scripts
+          npm run build
+          npm run check:release
+      - name: Match every released file to the tagged build
+        id: prepare
+        shell: bash
+        working-directory: source
+        run: |
+          python3 ../tools/.github/pages/verify.py prepare "$TAG" "$RUNNER_TEMP/assets" "$RUNNER_TEMP/site" |
+            tee "$RUNNER_TEMP/digests" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/digests" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$EXPECTED" ]; then
+            grep -Fx "archive_sha256=$EXPECTED" "$RUNNER_TEMP/digests"
+          fi
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: inputs.deploy_sha256 != ''
+        with:
+          path: ${{ runner.temp }}/site
+
+  publish:
+    needs: verify
+    if: inputs.deploy_sha256 != ''
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deployment
+
+  audit:
+    needs: [verify, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/pages
+          persist-credentials: false
+      - name: Verify the live site against the independent manifest digest
+        env:
+          PAGE_URL: ${{ needs.publish.outputs.url }}
+          MANIFEST: ${{ needs.verify.outputs.manifest }}
+        run: |
+          for attempt in 1 2 3 4; do
+            if python3 .github/pages/verify.py audit "$PAGE_URL" "$MANIFEST"; then
+              exit 0
+            fi
+            if [ "$attempt" = 4 ]; then exit 1; fi
+            sleep 15
+          done

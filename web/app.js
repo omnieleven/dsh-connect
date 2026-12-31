@@ -1,3 +1,5 @@
+import { appWorker, sitePath } from "./site.js";
+
 // A standalone window has no browser chrome to expose Reload or the
 // current site. Its launch target is always the clean root of the app.
 export function installWindow() {
@@ -35,7 +37,7 @@ let registration;
 export function ensureWorker() {
   // A controlled, already-installed window can use the active tunnel
   // immediately, including when launched offline. Check updates separately.
-  if (navigator.serviceWorker.controller) {
+  if (appWorker(navigator.serviceWorker.controller)) {
     if (!registration && navigator.onLine !== false)
       registration = register(true).catch(() => {
         registration = undefined;
@@ -50,7 +52,8 @@ export function ensureWorker() {
   }));
 }
 async function register(check = false) {
-  const url = "/connect-sw.js?v=" + __CONNECT_RELEASE__;
+  const scope = sitePath();
+  const url = scope + "connect-sw.js?v=" + __CONNECT_RELEASE__;
   const api = navigator.serviceWorker;
   // A cache-first launch can still run yesterday's client. Updating the
   // active registration explicitly avoids waiting for a duplicate register
@@ -59,8 +62,8 @@ async function register(check = false) {
     check &&
     api.controller?.scriptURL === new URL(url, location.origin).href
   ) {
-    const current = await api.getRegistration("/");
-    if (current?.active) {
+    const current = await api.getRegistration(scope);
+    if (current?.active && appWorker(api.controller)) {
       if (!current.installing && !current.waiting) await current.update();
       return;
     }
@@ -68,7 +71,7 @@ async function register(check = false) {
   // A network navigation may already have the new release. Changing
   // the URL updates a recently checked, older controller too.
   const sw = await api.register(url, {
-    scope: "/",
+    scope,
     updateViaCache: "none",
   });
   const worker = sw.installing || sw.waiting;
@@ -84,12 +87,24 @@ async function register(check = false) {
       worker.addEventListener("statechange", check);
       check();
     });
-  if (!navigator.serviceWorker.controller)
-    await new Promise((resolve) =>
-      navigator.serviceWorker.addEventListener("controllerchange", resolve, {
-        once: true,
-      }),
-    );
+  if (!appWorker(api.controller))
+    await new Promise((resolve, reject) => {
+      const claimed = () => {
+        if (appWorker(api.controller)) finish();
+      };
+      const timeout = setTimeout(
+        () => finish(Error("App worker not controlling this page")),
+        10000,
+      );
+      function finish(error) {
+        clearTimeout(timeout);
+        api.removeEventListener("controllerchange", claimed);
+        if (error) reject(error);
+        else resolve();
+      }
+      api.addEventListener("controllerchange", claimed);
+      claimed();
+    });
 }
 
 // A newly claimed worker may still be migrating its startup cache. This

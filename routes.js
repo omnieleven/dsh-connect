@@ -24,6 +24,9 @@ export async function admission(url, auth, expected, equal) {
   return { host: match[1] === "host", room: match[2] };
 }
 export const limits = { clients: 12, wire: 50000, upgrades: 60, period: 60 };
+export const relayAssets = {
+  "/health": ["application/json", '{"protocol":1}'],
+};
 
 // Check before allocating a room. Failed registrations and anonymous joins
 // cannot exhaust the budget for a host reconnecting on the same network.

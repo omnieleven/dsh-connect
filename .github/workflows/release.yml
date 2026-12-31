@@ -97,6 +97,14 @@ jobs:
           digest=$(sha256sum SHA256SUMS | cut -d' ' -f1)
           echo "manifest=$digest" >> "$GITHUB_OUTPUT"
           if [ -n "$EXPECTED" ]; then test "$digest" = "$EXPECTED"; fi
+      - name: Check the public client and record its independent digests
+        if: github.event_name != 'pull_request'
+        shell: bash
+        working-directory: source
+        run: |
+          if [ -f .github/pages/verify.py ]; then
+            python3 .github/pages/verify.py prepare "$TAG" ../assets ../review-pages | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ github.run_id }}
@@ -190,6 +198,11 @@ jobs:
           log="$RUNNER_TEMP/web-test.log"
           trap 'rm -f "$log"' EXIT
           status=0
+          if ! TEST_WEB_MODE=pages node scripts/e2e.js scripts/split-test.js > "$log" 2>&1; then
+            echo "::error::Static Web App failed in the Pages project directory"
+            exit 1
+          fi
+          echo "Pages pairing, messaging and offline restart passed"
           npm run test:web-archive -- "$RUNNER_TEMP/baseline.zip" "$RUNNER_TEMP/assets" > "$log" 2>&1 || status=$?
           grep -E '^(Web ZIP diagnostic [a-zA-Z -]+$|Baseline connected with an existing conversation$|Testing dsh-connect-web-|Mobile is ready|Office is ready|(Upgrade|Rollback) (loaded|closing|reopening)|First reply persisted|Original and new conversations|A → B → A |(sidebar|workspace|brand) opened a distinct blank session)' "$log" || true
           if [ "$status" != 0 ]; then

@@ -56,7 +56,18 @@ export function relayAddress(cfg) {
     : endpoint(cfg.relay);
 }
 export function webAddress(value = "") {
-  return value === "" ? "" : endpoint(value, "web");
+  if (value === "") return "";
+  if (typeof value !== "string" || value.length > 1024)
+    throw Error("invalid Web address");
+  // Accept project directories for invitations. Validate the raw path
+  // before URL normalization can silently remove ".." or encoded segments.
+  // Relay registration still requires an explicit, origin-only endpoint.
+  const match =
+    /^(https?:\/\/[^/?#\\\s@]+)((?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*)\/?$/i.exec(
+      value,
+    );
+  if (!match) throw Error("invalid Web path");
+  return endpoint(match[1], "web") + match[2];
 }
 export function relayOrigin(value) {
   if (value === null) return null;
