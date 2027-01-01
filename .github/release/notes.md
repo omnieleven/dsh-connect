@@ -1,26 +1,26 @@
-# DSH Connect v0.9.0
+# DSH Connect v0.10.0
 
-## Public Web and self-hosted relays
+## Native DSH remote connections
 
-- Open the public Web client and choose **Connect to a host**. Scan a one-time invitation or paste it in the DSH pairing dialog. Direct invitation links, repeat visits and installed apps skip the introduction.
-- Use [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/omnieleven/dsh-connect) for a personal site and relay or just the relay. Complete the one-time activation in your Worker settings. Keep the private relay address on the host.
-- Host the static client at an HTTPS site root or project path. The optional welcome page and direct entry share one client. Existing pairings stay at the original address. A different site or path requires a new pairing.
-- The public build is checked against the Web ZIP, tagged source and a file-by-file manifest. Only pair with a Web publisher and plugins you trust. See the [deployment and verification guide](https://github.com/omnieleven/dsh-connect/blob/v0.9.0/CONTRIBUTING.md#github-pages).
+- In DSH Web on the host, open **Settings → Remote connection → DSH Connect** to set up an optional relay and create an invitation. A new standard Web profile can register there without editing configuration files. Keep an existing `CONNECT_DIR` unchanged.
+- Desktop keeps **Plugins → DSH Connect → Settings** and **Hosts → Connect to this computer**. A phone only needs an invitation. Use the system camera for DSH's sign-in QR and the Connect scanner for a Connect invitation.
+- **Update the host plugin for device revocation.** In 0.9.0 and earlier, signing out a browser in DSH could leave the underlying Connect pairing active. Until upgraded, revoke that pairing in Connect on the host. With 0.10.0, signing out the matching **DSH Connect** entry under **Device management** revokes that pairing across tabs. Other logins are independent. Existing grants appear when the device reconnects.
+- Existing relays and pairings work without migration. This release also improves online compatibility with DSH 0.4.1-alpha.2. Offline support stays limited to verified builds.
 
-## 公共 Web 与自托管中继
+## 与 DSH 原生远程连接整合
 
-- 首次打开公共 Web，点「连接主机」，在 DSH 原有的配对弹窗扫码或粘贴一次性邀请。邀请链接、再次访问和主屏幕应用跳过介绍。
-- 可用 [Cloudflare 部署按钮](https://deploy.workers.cloudflare.com/?url=https://github.com/omnieleven/dsh-connect) 一起部署 Web 和中继，或只部署中继。首次在 Worker 设置里完成激活。私有接入地址只交给主机插件。
-- 静态 Web 支持 HTTPS 根目录和项目子目录。介绍页与直接入口共用同一客户端。原地址保留已有配对，换站点或目录需要重新配对。
-- 公共站点支持按标签源码、Web ZIP 和清单逐文件核验。请只信任可靠的网页发布者和插件。详见[部署和独立核验](https://github.com/omnieleven/dsh-connect/blob/v0.9.0/CONTRIBUTING.zh-CN.md#github-pages)。
+- 在主机上的 DSH Web 打开「设置 → 远程连接 → DSH Connect」，可按需配置中继并生成邀请。新装的标准 Web 配置可直接在此接入中继，无需手改文件。已有 `CONNECT_DIR` 请保持原路径。
+- Desktop 继续在「插件 → DSH Connect → 设置」配置中继，在「主机 → 连接到本机」生成邀请。手机只需一次性邀请。DSH 登录二维码用系统相机扫描，Connect 邀请用「添加主机」扫描。
+- **撤销配对需更新主机插件。** 0.9.0 及更早版本在 DSH 里注销浏览器后，Connect 配对仍可能有效。升级前请在主机的 Connect 设置中撤销。升级后，在「设备管理」对相应的 **DSH Connect** 条目点「退出登录」，将撤销这份配对并断开共用它的所有标签页。其他登录独立保留。旧配对重连后自动登记。
+- 已有中继和配对无需迁移。改进了与 DSH 0.4.1-alpha.2 的在线兼容性，离线支持仍限于已校验的构建。
 
 ## Downloads · 下载
 
 | File | Use | 用途 |
 | --- | --- | --- |
-| `dsh-connect-0.9.0.zip` | Source, lockfile and deployment instructions | 源码、锁文件和部署说明 |
-| `dsh-connect-0.9.0.tgz` | Plugin with the compiled Desktop client and settings | 插件和已构建的桌面客户端与设置界面 |
-| `dsh-connect-web-0.9.0.zip` | Static Web client for an HTTPS site or project directory | 支持根目录和项目目录的静态前端 |
+| `dsh-connect-0.10.0.zip` | Source, lockfile and deployment instructions | 源码、锁文件和部署说明 |
+| `dsh-connect-0.10.0.tgz` | Plugin with the compiled Desktop client and settings | 插件和已构建的桌面客户端与设置界面 |
+| `dsh-connect-web-0.10.0.zip` | Static Web client for an HTTPS site or project directory | 支持根目录和项目目录的静态前端 |
 | `SHA256SUMS` | Checksums for these three files | 上述三个文件的校验值 |
 
 Verify the named assets with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. GitHub also generates its own source archives. The checksums below apply to the named uploads.

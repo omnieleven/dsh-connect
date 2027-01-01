@@ -36,7 +36,11 @@ if (!directPort) {
       );
       process.exit(1);
     }
-    if (cfg?.relay === null || process.env.DIRECT_ONLY === "1") {
+    // A host with its only relay removed can still start for local setup.
+    if (
+      (cfg?.relay === null && cfg.direct) ||
+      process.env.DIRECT_ONLY === "1"
+    ) {
       report(
         text(
           "Set DIRECT_PORT to the loopback port behind the direct WebSocket endpoint.",

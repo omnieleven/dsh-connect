@@ -116,8 +116,8 @@ $("address").onclick = async () => {
   try {
     await navigator.clipboard.writeText(address);
     message(
-      "Private address copied. Paste it only into the Desktop plugin.",
-      "私有地址已复制。请只粘贴到桌面插件。",
+      "Private address copied. Paste it only into DSH Connect on your host.",
+      "私有地址已复制。请只粘贴到本机 DSH Connect 设置。",
     );
   } catch {
     message(

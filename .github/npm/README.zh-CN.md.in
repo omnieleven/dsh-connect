@@ -46,15 +46,23 @@ dsh plugin --profile web add @@PACKAGE@@@@VERSION_SUFFIX@@
 
 ## 连接主机
 
+- **本机 DSH Web**　用主机上的浏览器登录 `http://127.0.0.1:<端口>`，在「设置 → 远程连接 → DSH Connect」点「配置中继」或「编辑中继」。核对目标并保存，显示「中继在线」后即可生成邀请。仅用直连可跳过。普通浏览器登录仍可使用 DSH 自带的二维码或审批。
+- **Desktop**　在「插件 → DSH Connect → 设置」填写。通过「主机 → 连接到本机」生成邀请。
+- **接收设备**　只需一次性邀请。不要在公共 Web 站点、手机或远程 DSH 窗口粘贴私有地址。
+
+使用 npm 安装时，标准 Web 配置首次保存成功后才会创建 `${DSH_HOME:-$HOME/.dsh}/profiles/web/.dsh-connect`。已有 `CONNECT_DIR` 优先，请保持原路径。切换中继前请先保存原私有地址、关闭使用该中继的客户端并撤销未使用的邀请。切换后请给每台已配对的设备发送新邀请以更新地址。主机设置只更新本机连接，已有中继部署和密钥不会随之更改。
+
+### 命令行管理
+
 先设置管理脚本路径，以下为 Web 配置示例。使用默认 Desktop 配置时，将 `web` 换成 `desktop`。
 
 ```sh
 MANAGE="@@MANAGE@@"
 ```
 
-1. 将 `CONNECT_DIR` 设为项目与软件包目录外的私有目录绝对路径。Web 版可在启动环境中导出，或写入 `${DSH_HOME:-$HOME/.dsh}/.env`。Desktop 版可写入原 Desktop 配置目录中的 `.env`。管理终端也要导出相同路径。不要将注册密钥写入共享配置文件。未配置主机时，设置面板保留本机配置说明，中继连接保持关闭。
+1. 使用命令行管理时，将 `CONNECT_DIR` 设为该主机的私有目录绝对路径。已有主机沿用原路径。使用默认 Web 配置时，可运行 `export CONNECT_DIR="${DSH_HOME:-$HOME/.dsh}/profiles/web/.dsh-connect"`。如需自定义目录，确保 DSH 启动环境与管理终端使用相同的绝对路径。
 2. 已有主机沿用原目录。首次部署参见[部署指南](@@REPO@@/blob/@@TAG@@/README.zh-CN.md)。新主机可从核对过的私有文件读取地址，运行 `node "$MANAGE" init --relay-address Studio < relay-access.txt`，用后删除文件。部署方可在私有部署目录运行 `(umask 077 && set -C && node manage.js relay-address > relay-access.txt)` 生成文件。
-3. 启动原 DSH 配置，再生成一次性邀请。
+3. 启动原 DSH 配置。在本机 DSH Web 中打开「设置 → 远程连接 → DSH Connect → 生成邀请」。DSH 自带的登录二维码用于浏览器登录该站点，Connect 的「添加主机」使用单独的邀请。要撤销配对，可在「设备管理」对相应的 **DSH Connect** 条目点「退出登录」。也可以用命令行生成邀请。
 
 ```sh
 node "$MANAGE" invite --no-print

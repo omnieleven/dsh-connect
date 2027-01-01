@@ -44,6 +44,8 @@ npm run test:browser -- scripts/app-test.js scripts/language-test.js scripts/con
 
 单独运行底层测试脚本可能签发邀请、撤销设备或修改 DSH 设置。请通过上述命令运行，确保变更只发生在临时配置中。不需要外部模型账号或 API 密钥。
 
+构建后运行 `TEST_ENGINE=webkit node scripts/e2e.js plugin-test.js`，验证本机中继配置、原生设备列表和两个标签页同时注销。环境支持时使用 WebRTC。测试使用隔离的临时凭据和中继。
+
 ## UI 修改与 DSH 升级
 
 - 在 `ui/messages.js` 同时添加中英文词条，保持命名占位符一致。插件使用 DSH 的语言插槽。传输与状态模型使用独立于语言的标识。保留用户输入的设备和主机名。
@@ -125,7 +127,7 @@ npm ci --ignore-scripts
 npm run build
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/../browsers"
 node node_modules/playwright-core/cli.js install chromium webkit
-python3 .github/release/package.py v0.9.0 ../assets
+python3 .github/release/package.py v0.10.0 ../assets
 (cd ../assets && sha256sum -c SHA256SUMS)
 TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.3.zip ../assets
 first="$DSH_BIN"

@@ -1,6 +1,13 @@
-# DSH Connect 0.9.0
+# DSH Connect 0.10.0
 
 [English](RELEASE.md) · 简体中文
+
+## 与 DSH 原生远程连接整合
+
+- 在主机上的 DSH Web 打开「设置 → 远程连接 → DSH Connect」，可按需配置中继并生成邀请。新装的标准 Web 配置可直接在此接入中继，无需手改文件。已有 `CONNECT_DIR` 请保持原路径。
+- Desktop 继续在「插件 → DSH Connect → 设置」配置中继，在「主机 → 连接到本机」生成邀请。手机只需一次性邀请。DSH 登录二维码用系统相机扫描，Connect 邀请用「添加主机」扫描。
+- **撤销配对需更新主机插件。** 0.9.0 及更早版本在 DSH 里注销浏览器后，Connect 配对仍可能有效。升级前请在主机的 Connect 设置中撤销。升级后，在「设备管理」对相应的 **DSH Connect** 条目点「退出登录」，将撤销这份配对并断开共用它的所有标签页。其他登录独立保留。旧配对重连后自动登记。
+- 已有中继和配对无需迁移。改进了与 DSH 0.4.1-alpha.2 的在线兼容性，离线支持仍限于已校验的构建。
 
 ## 公共 Web 连接自己的主机
 
@@ -51,9 +58,9 @@
 
 ## 安装文件
 
-- `dsh-connect-0.9.0.zip` 包含源码和锁文件，用于[部署 Cloudflare 或 Node 服务](README.zh-CN.md)。
-- `dsh-connect-0.9.0.tgz` 包含主机插件和编译后的设置界面。在 [Desktop](DESKTOP.zh-CN.md) 或独立 DSH 项目中作为本地文件依赖安装。包元数据保留 `private`，避免意外发布到注册表。
-- `dsh-connect-web-0.9.0.zip` 只包含静态前端，可部署在独立 HTTPS 站点根目录或项目子目录。中继和主机需要分别运行。
+- `dsh-connect-0.10.0.zip` 包含源码和锁文件，用于[部署 Cloudflare 或 Node 服务](README.zh-CN.md)。
+- `dsh-connect-0.10.0.tgz` 包含主机插件和编译后的设置界面。在 [Desktop](DESKTOP.zh-CN.md) 或独立 DSH 项目中作为本地文件依赖安装。包元数据保留 `private`，避免意外发布到注册表。
+- `dsh-connect-web-0.10.0.zip` 只包含静态前端，可部署在独立 HTTPS 站点根目录或项目子目录。中继和主机需要分别运行。
 
 从可信发布渠道取得 `SHA256SUMS`。将三个文件放到同一目录，在 Linux 运行 `sha256sum -c SHA256SUMS`，在 macOS 运行 `shasum -a 256 -c SHA256SUMS`。只下载一个文件时，可单独计算 SHA-256 并对照对应行。
 

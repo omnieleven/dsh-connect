@@ -177,8 +177,8 @@ async function run() {
     throw new UsageError(help());
   if (action === "init" && arg === "--relay-address" && fs.existsSync(file))
     invalid(
-      "This host already exists. Keep its identity and edit the relay in Desktop.",
-      "主机已存在。请保留原身份，在桌面插件设置中修改中继。",
+      "This host already exists. Edit the relay in local DSH Web or Desktop plugin settings.",
+      "主机已存在。请在本机 DSH Web 的「远程连接」或 Desktop 的插件设置中修改中继。",
     );
   if (action === "init" && !fs.existsSync(file)) await createHost();
   if (!fs.existsSync(file) || !fs.existsSync(db))

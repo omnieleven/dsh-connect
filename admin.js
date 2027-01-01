@@ -1,4 +1,5 @@
 import { updateDevices, readDevices } from "./devices.js";
+import { authentication } from "./peers.js";
 import { randomBytes } from "node:crypto";
 import QR from "qrcode";
 import {
@@ -76,12 +77,29 @@ function desktopOwner(ctx, req, peer) {
     !/^dsh-desktop-session=[A-Za-z0-9_-]{43}$/.test(cookie)
   )
     return false;
-  // DSH 0.4 renamed this Cordis sub-service. Verify the isolated credential
-  // against the same provider and peer as the authenticated route.
-  const auth =
-    ctx.get("connection:authentication") ??
-    ctx.get("connection.authentication");
-  return auth?.authenticate({ headers: { cookie } })?.peer === peer;
+  // Verify the isolated credential against the route's authenticated peer.
+  return (
+    authentication(ctx)?.authenticate({ headers: { cookie } })?.peer === peer
+  );
+}
+
+// DSH already authenticated the owner. Only a direct, same-origin browser
+// on the Web host may change its relay. A native browser login elsewhere,
+// an encrypted tunnel or a Desktop profile is never a Web settings session.
+function localBrowser(ctx, req) {
+  const host = "127.0.0.1:" + ctx.webServer.port;
+  const h = req.headers;
+  return (
+    h.host === host &&
+    h.origin === "http://" + host &&
+    ["127.0.0.1", "::ffff:127.0.0.1"].includes(req.socket?.remoteAddress) &&
+    (!h["sec-fetch-site"] || h["sec-fetch-site"] === "same-origin") &&
+    !Object.keys(h).some((key) =>
+      /^(forwarded$|x-forwarded-|x-real-ip$|cf-connecting-ip$|x-dsh-connect-request$)/i.test(
+        key,
+      ),
+    )
+  );
 }
 
 async function setupInput(req, updating) {
@@ -119,7 +137,7 @@ async function setupInput(req, updating) {
 
 export function installAdmin(ctx, host, copy = copyAddress) {
   // An Electron protocol request may outlive its renderer. Permit an explicit
-  // cancellation only from the authenticated Desktop and for its operation.
+  // cancellation only from a local settings session for its operation.
   let pendingChange;
   let copying = false;
   ctx.effect(
@@ -139,13 +157,14 @@ export function installAdmin(ctx, host, copy = copyAddress) {
             return;
           }
           const desktop = desktopOwner(ctx, req, peer);
-          if (
-            !desktop &&
-            req.headers.origin !== "http://127.0.0.1:" + ctx.webServer.port
-          ) {
+          if (!desktop && !localBrowser(ctx, req)) {
             res.writeHead(403).end();
             return;
           }
+          const settingsOwner =
+            desktop ||
+            (ctx.get?.("profileContext")?.name === "web" &&
+              !!req.headers.cookie);
           res.setHeader("content-type", "application/json");
           const reply = (data) => res.end(JSON.stringify(data));
           const device = req.headers["x-revoke-device"];
@@ -202,10 +221,11 @@ export function installAdmin(ctx, host, copy = copyAddress) {
           }
           if (setup || update || cancel !== undefined) {
             if (
-              !desktop ||
-              issue ||
-              device ||
-              revoke ||
+              !settingsOwner ||
+              (!desktop && req.headers["x-connect-pair"] !== undefined) ||
+              req.headers["x-issue-invite"] !== undefined ||
+              device !== undefined ||
+              revoke !== undefined ||
               Number(setup) + Number(update) + Number(cancel !== undefined) !==
                 1 ||
               (cancel === undefined &&
@@ -259,7 +279,9 @@ export function installAdmin(ctx, host, copy = copyAddress) {
               error,
               ...(pairing && host.pairing ? { local: host.pairing() } : {}),
               setup:
-                !desktop && host.setup === "newHost" ? "setupCLI" : host.setup,
+                !settingsOwner && host.setup === "newHost"
+                  ? "setupCLI"
+                  : host.setup,
             });
           const { db } = host;
           if (device)
@@ -295,7 +317,7 @@ export function installAdmin(ctx, host, copy = copyAddress) {
             error,
             relayCopied:
               copyRevision !== undefined && !error ? true : undefined,
-            connection: desktop ? host.settings?.() : undefined,
+            connection: settingsOwner ? host.settings?.() : undefined,
             ...(pairing && host.pairing ? { local: host.pairing() } : {}),
             devices: data.allowed,
             online: online(),

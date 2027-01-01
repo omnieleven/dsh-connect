@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 BASE = Path(__file__).resolve().parent
 RUNTIME = (
     "admin.js", "channel.js", "devices.js", "history.js", "host-config.js", "lan.js", "manage.js",
-    "plugin.js", "dist/plugin-ui.js", "scripts/cli.js", "scripts/provision.js", "ui/config.js",
+    "peers.js", "plugin.js", "dist/plugin-ui.js", "scripts/cli.js", "scripts/provision.js", "ui/config.js",
 )
 DOCS = ("LICENSE", "SECURITY.md", "SECURITY.zh-CN.md", "THIRD_PARTY_NOTICES.txt")
 

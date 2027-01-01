@@ -228,6 +228,10 @@ const copy = {
     "Paste the full invitation code or link.",
     "请粘贴完整的配对码或邀请链接。",
   ],
+  nativeLogin: [
+    "This signs you in to DSH in a browser. To add this host, use the invite from DSH Connect.",
+    "这是 DSH 的浏览器登录凭据。添加主机请使用 DSH Connect 生成的邀请。",
+  ],
   removeHint: [
     "Remove this pairing and any drafts on this device? You’ll need a new invite. Revoke access on the host separately.",
     "将移除此设备上的配对和本地草稿。再次连接需要新邀请，主机端授权需单独撤销。",
@@ -252,8 +256,8 @@ const copy = {
   disconnect: ["Disconnect", "断开"],
   remove: ["Remove", "移除"],
   pairHelp: [
-    "On the host, open Hosts → Connect to this computer.",
-    "在另一台电脑打开「主机 → 连接到本机」。",
+    "Get an invite on the host. In Desktop, open Hosts → Connect to this computer. In DSH Web, open Settings → Remote connection → DSH Connect.",
+    "在主机上生成邀请。桌面端打开「主机 → 连接到本机」，DSH Web 打开「设置 → 远程连接 → DSH Connect」。",
   ],
   iosInstall: [
     "For a Home Screen app, use Share → Add to Home Screen first. Open the app to scan or paste the invitation. Safari may keep a separate pairing.",
@@ -274,6 +278,19 @@ const copy = {
   offline: ["Relay offline", "中继未连接"],
   regenerate: ["New invite", "重新生成"],
   generate: ["Create invite", "生成邀请"],
+  connectInvite: [
+    "Scan or paste an invite in DSH Connect for end-to-end encrypted access, direct or via relay.",
+    "在另一台设备的 DSH Connect 中扫码或粘贴邀请。直连和中继均为端到端加密。",
+  ],
+  privateInvite: [
+    "Pair with DSH Connect for end-to-end encrypted access without exposing the DSH web address.",
+    "无需公开上方地址。用另一台设备扫码或粘贴邀请，即可端到端加密连接。",
+  ],
+  signOutPairing: [
+    "Signing out a DSH Connect device in Device management removes its pairing.",
+    "在「设备管理」中对 DSH Connect 设备点「退出登录」即可撤销配对。",
+  ],
+  otherGrants: ["Pairings outside Device management", "未列入设备管理的配对"],
   qr: ["Single-use invitation QR code", "一次性邀请二维码"],
   copied: ["Copied", "已复制"],
   copyFailed: [
@@ -326,6 +343,20 @@ const copy = {
     "远端连接已断开，请选择主机继续。",
   ],
   setupTitle: ["Relay · Optional", "中继（可选）"],
+  configureRelay: ["Set up relay", "配置中继"],
+  editRelay: ["Edit relay", "编辑中继"],
+  webRelayOptional: [
+    "A relay lets you pair across networks without exposing the DSH address. Skip it if you only use DSH’s browser login.",
+    "通过中继跨网络配对，无需公开上方的 DSH 地址。只用原生登录时可跳过。",
+  ],
+  webRelayHelp: [
+    "Paste the private address from your relay deployment. Only the public address is shown after pasting.",
+    "粘贴部署时获得的私有中继接入地址。粘贴后只显示公开地址。",
+  ],
+  webRelayMoved: [
+    "Create a new invitation here for each paired device to update its address.",
+    "请在此为每台已配对的设备生成新邀请，以更新连接地址。",
+  ],
   relayConfigured: [
     "Only the public site is shown here. To add another computer, copy the private address under More options.",
     "这里只显示公开站点。要接入另一台电脑，请在「更多选项」里复制私有地址。",
@@ -378,8 +409,8 @@ const copy = {
   ],
   environmentRelay: ["Set by the environment", "由环境变量控制"],
   managedRelay: [
-    "HOST_RELAY or DIRECT_ONLY controls this host. Clear the override and restart Desktop to edit the saved addresses here.",
-    "当前由 HOST_RELAY 或 DIRECT_ONLY 控制连接。清除覆盖设置并重启 Desktop 后，即可在此编辑已保存的地址。",
+    "HOST_RELAY or DIRECT_ONLY controls this host. Clear the override and restart DSH to edit the saved addresses here.",
+    "当前由 HOST_RELAY 或 DIRECT_ONLY 控制连接。清除覆盖设置并重启 DSH 后，即可在此编辑已保存的地址。",
   ],
   pendingAddress: [
     "Revoke the unused invitation or wait for it to expire before changing addresses. Paired devices will stay authorized.",

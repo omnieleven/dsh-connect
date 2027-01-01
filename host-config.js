@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { keypair, hex } from "./channel.js";
 import {
@@ -24,7 +24,7 @@ export function hostName(value) {
   return value.trim();
 }
 
-// CLI and Desktop create exactly the same identity. Only the CLI can choose
+// CLI and local settings use the same identity format. Only the CLI can choose
 // to mint a new registration credential when deploying a relay of its own.
 export function localHost(name, direct) {
   const pair = keypair();
@@ -47,7 +47,7 @@ export function newHost({ name, url, relay, token }) {
 
 // Construct a replacement from the trusted host. Never merge an untrusted
 // request into the identity, authorization database, or transport options.
-export function desktopChange(current, input) {
+export function connectionChange(current, input) {
   const name = hostName(input.name);
   const { token = "" } = input;
   if (typeof token !== "string" || (token && !validToken(token)))
@@ -93,7 +93,10 @@ export function stageHost(db, cfg) {
 // Recheck after every asynchronous verification. Refuse to overwrite an
 // externally edited profile or replace a link used to share a host file.
 export function currentHost(profile, host) {
-  const current = bundleHost(profile);
+  const current = bundleHost(
+    profile,
+    host.standaloneDir ? { CONNECT_DIR: host.standaloneDir } : process.env,
+  );
   if (
     host.db !== current.db ||
     !current.cfg ||
@@ -107,7 +110,7 @@ export function currentHost(profile, host) {
 
 export function writeNewHost(dir, cfg) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  // Exclusive creation also serializes concurrent CLI and Desktop setup.
+  // Exclusive creation also serializes concurrent CLI and local setup.
   // A partial directory requires recovery, never automatic regeneration.
   const created = [];
   function write(name, data) {
@@ -134,11 +137,16 @@ export function writeNewHost(dir, cfg) {
   }
 }
 
-// Only an explicit CONNECT_DIR or Desktop's own private subdirectory is
-// eligible. Never fall back to a different profile or package-local identity.
+// Never infer another profile's identity. Only a standard Web profile can
+// use its own directory by default. Explicit CONNECT_DIR always wins.
 export function bundleHost(profile, env = process.env) {
   const desktop = profile?.name === "desktop" && isAbsolute(profile.dir || "");
-  const dir = env.CONNECT_DIR ?? (desktop && join(profile.dir, ".dsh-connect"));
+  const web =
+    profile?.name === "web" &&
+    isAbsolute(profile.dir || "") &&
+    basename(profile.dir) === "web";
+  const dir =
+    env.CONNECT_DIR ?? ((desktop || web) && join(profile.dir, ".dsh-connect"));
   if (!dir || !isAbsolute(dir))
     return { setup: env.CONNECT_DIR === undefined ? "setupCLI" : "setupPath" };
   try {
@@ -150,7 +158,7 @@ export function bundleHost(profile, env = process.env) {
     if (!stat || (stat.isDirectory() && fs.readdirSync(dir).length === 0)) {
       // Do not send a newly entered credential to a different destination.
       if (
-        !desktop ||
+        (!desktop && profile?.name !== "web") ||
         env.HOST_RELAY ||
         env.DIRECT_PORT ||
         env.DIRECT_ONLY === "1"

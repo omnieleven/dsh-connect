@@ -4,13 +4,13 @@ const digest = (data) => createHash("sha256").update(data).digest("hex");
 import { relayAddress, lanEndpoint } from "./ui/config.js";
 import { interfaces, availableLan, openLan } from "./lan.js";
 import { text } from "./scripts/cli.js";
-import { updateDevices, acceptDevice, readDevices } from "./devices.js";
-// Cordis Host plugin. Only the Host can read the native DSH login URL and cookie.
+import { updateDevices, readDevices } from "./devices.js";
+import { connectPeers } from "./peers.js";
 import { installAdmin, pendingInvite } from "./admin.js";
 import {
   bundleHost,
   currentHost,
-  desktopChange,
+  connectionChange,
   localHost,
   stageHost,
   writeNewHost,
@@ -26,7 +26,7 @@ import { bytes, hex, noise, channel } from "./channel.js";
 export const name = "dsh-connect";
 export const inject = ["webServer", "connection", "clientModules"];
 const base = path.dirname(fileURLToPath(import.meta.url));
-function local(origin, url, options = {}) {
+function local(origin, url, options, access) {
   return new Promise((resolve, reject) => {
     const u = new URL(url, origin);
     if (
@@ -36,21 +36,27 @@ function local(origin, url, options = {}) {
       u.pathname.startsWith("/__connect")
     )
       return reject(Error("invalid destination"));
-    const r = http.request(
-      u,
-      { ...options, headers: options.headers, timeout: 90000 },
-      (res) => {
-        const parts = [];
-        let size = 0;
-        res.on("data", (b) => {
-          if ((size += b.length) > 32 * 1024 * 1024)
-            res.destroy(Error("file too large"));
-          else parts.push(b);
-        });
-        res
-          .on("error", reject)
-          .on("end", () => resolve({ res, data: Buffer.concat(parts) }));
-      },
+    const r = access.request(options.method, u.pathname + u.search, (ticket) =>
+      http.request(
+        u,
+        {
+          ...options,
+          headers: { ...options.headers, ...ticket },
+          timeout: 90000,
+        },
+        (res) => {
+          const parts = [];
+          let size = 0;
+          res.on("data", (b) => {
+            if ((size += b.length) > 32 * 1024 * 1024)
+              res.destroy(Error("file too large"));
+            else parts.push(b);
+          });
+          res
+            .on("error", reject)
+            .on("end", () => resolve({ res, data: Buffer.concat(parts) }));
+        },
+      ),
     );
     r.on("timeout", () => r.destroy(Error("timeout"))).on("error", reject);
     r.end(options.body);
@@ -114,17 +120,20 @@ export function manifestUpdate(previous, current) {
   };
 }
 export function apply(ctx) {
-  const dir = process.env.CONNECT_DIR || base + "/.private";
+  const dir = path.resolve(process.env.CONNECT_DIR || base + "/.private");
   const db = path.join(dir, "devices.json");
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, "host.json")));
-  installAdmin(ctx, { cfg, db, online: startHost(ctx, cfg, db).online });
+  installHost(ctx, ctx.get("profileContext"), { cfg, db, standaloneDir: dir });
 }
 
 // The scoped npm bundle can be enabled before the host exists. Keep its
 // settings route alive without starting a transport or creating an identity.
 export function applyBundle(ctx) {
   const profile = ctx.get("profileContext");
-  const host = bundleHost(profile);
+  installHost(ctx, profile, bundleHost(profile));
+}
+
+function installHost(ctx, profile, host) {
   const lifetime = new AbortController();
   ctx.effect(() => () => lifetime.abort(), "dsh-connect: stop settings");
   let runtime,
@@ -140,19 +149,24 @@ export function applyBundle(ctx) {
 
   const managed = () =>
     !!process.env.HOST_RELAY || process.env.DIRECT_ONLY === "1";
-  if (profile?.name === "desktop" && (host.cfg || host.setup === "newHost")) {
+  const desktop = profile?.name === "desktop" && !host.standaloneDir;
+  if (
+    (desktop || profile?.name === "web") &&
+    (host.cfg || host.setup === "newHost")
+  ) {
     // The renderer receives only public endpoints and an opaque concurrency
     // guard. In particular, nothing here is derived from the stored key.
-    host.pairing = () => ({
-      enabled: !!host.cfg?.lan,
-      active: runtime?.lan(),
-      lastPaired: runtime?.lastPaired(),
-      interfaces: managed()
-        ? []
-        : interfaces().map(({ address, name }) => ({ name, address })),
-      managed: managed(),
-      revision,
-    });
+    if (desktop)
+      host.pairing = () => ({
+        enabled: !!host.cfg?.lan,
+        active: runtime?.lan(),
+        lastPaired: runtime?.lastPaired(),
+        interfaces: managed()
+          ? []
+          : interfaces().map(({ address, name }) => ({ name, address })),
+        managed: managed(),
+        revision,
+      });
     host.settings = () => ({
       lan: runtime?.lan() ? true : undefined,
       revision,
@@ -243,10 +257,10 @@ export function applyBundle(ctx) {
         Object.hasOwn(input, "confirmLan") ||
         Object.hasOwn(input, "expectedInvite")
       )
-        return configureLan(input, signal);
+        return desktop ? configureLan(input, signal) : "invalidSetup";
       let change;
       try {
-        change = desktopChange(host.cfg, input);
+        change = connectionChange(host.cfg, input);
       } catch (error) {
         return [
           "invalidName",
@@ -429,6 +443,7 @@ function openRelay(
 
 function startHost(ctx, cfg, db, initial, initialLan) {
   const manifest = manifestReader(ctx.clientModules);
+  const admit = connectPeers(ctx, db);
   const read = () => JSON.parse(fs.readFileSync(db));
   const key = {
     publicKey: bytes(cfg.publicKey),
@@ -447,7 +462,7 @@ function startHost(ctx, cfg, db, initial, initialLan) {
     let device,
       secure,
       auth = false,
-      cookie,
+      access,
       origin,
       pc,
       dc,
@@ -457,16 +472,33 @@ function startHost(ctx, cfg, db, initial, initialLan) {
       previousGraph,
       historyEnabled = false,
       checked = false,
-      authorizing = false;
-    const close = () => {
+      authorizing = false,
+      draining;
+    function finish() {
+      if (sessions.get(id) !== session) return;
+      sessions.delete(id);
+      clearTimeout(draining);
+      pc?.close().catch(() => {});
+      end();
+    }
+    const close = (flush = false) => {
       if (dead) return;
       dead = true;
       clearTimeout(timeout);
       abort.abort();
-      sessions.delete(id);
+      access?.dispose();
       for (const ws of sockets.values()) ws.terminate();
-      pc?.close().catch(() => {});
-      end();
+      // Access ends immediately. On RTC, closing the peer connection now
+      // discards the final authenticated refusal. Drain the ordered channel
+      // before closing its signalling socket, even with the picker open.
+      if (flush === true && active && dc?.readyState === "open") {
+        draining = setTimeout(finish, 1500);
+        try {
+          dc.close();
+          return;
+        } catch {}
+      }
+      finish();
     };
     const timeout = setTimeout(close, 18000);
     function send(m) {
@@ -476,6 +508,10 @@ function startHost(ctx, cfg, db, initial, initialLan) {
       } catch {
         close();
       }
+    }
+    function refuse() {
+      send({ t: "refused" });
+      close(true);
     }
     async function rpc(m) {
       const { i, t } = m;
@@ -504,7 +540,10 @@ function startHost(ctx, cfg, db, initial, initialLan) {
           dc = pc.createDataChannel("dsh", { ordered: true });
           dc.onMessage.subscribe((d) => receive(d, true));
           dc.stateChanged.subscribe((s) => {
-            if (active && s === "closed") close();
+            if (active && s === "closed") {
+              if (draining) finish();
+              else close();
+            }
           });
           await pc.setLocalDescription(await pc.createOffer());
           send({ t: "offer", sdp: pc.localDescription.sdp });
@@ -537,11 +576,17 @@ function startHost(ctx, cfg, db, initial, initialLan) {
       if (t === "socket") {
         if (m.path !== "/api/remote.mux" || sockets.size >= 8 || sockets.has(i))
           throw Error("unknown socket");
-        const s = new WebSocket(origin.replace("http:", "ws:") + m.path, {
-          origin,
-          headers: { cookie },
-          maxPayload: 32 * 1024 * 1024,
-        });
+        const s = access.request(
+          "GET",
+          m.path,
+          (headers) =>
+            new WebSocket(origin.replace("http:", "ws:") + m.path, {
+              origin,
+              headers,
+              handshakeTimeout: 15000,
+              maxPayload: 32 * 1024 * 1024,
+            }),
+        );
         sockets.set(i, s);
         s.offers = new Map();
         s.on("open", () => send({ t: "open", i })).on("message", (b) => {
@@ -586,7 +631,7 @@ function startHost(ctx, cfg, db, initial, initialLan) {
         !["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(m.method)
       )
         throw Error();
-      const headers = { cookie, origin, "accept-encoding": "identity" };
+      const headers = { origin, "accept-encoding": "identity" };
       for (const k of [
         "accept",
         "content-type",
@@ -595,12 +640,17 @@ function startHost(ctx, cfg, db, initial, initialLan) {
         "user-agent",
       ])
         if (m.headers[k]) headers[k] = m.headers[k];
-      const { res, data } = await local(origin, m.path, {
-        method: m.method,
-        headers,
-        signal: abort.signal,
-        body: m.body ? Buffer.from(m.body, "base64") : undefined,
-      });
+      const { res, data } = await local(
+        origin,
+        m.path,
+        {
+          method: m.method,
+          headers,
+          signal: abort.signal,
+          body: m.body ? Buffer.from(m.body, "base64") : undefined,
+        },
+        access,
+      );
       const out = { "cache-control": "no-store" };
       for (const k of [
         "content-type",
@@ -624,34 +674,10 @@ function startHost(ctx, cfg, db, initial, initialLan) {
     }
     async function authorize(m) {
       if (m.t !== "auth") throw Error();
-      if (!acceptDevice(read(), device, m)) {
-        send({ t: "refused" });
-        throw Error();
-      }
-      const web = ctx.webServer;
-      origin = "http://127.0.0.1:" + web.port;
-      const entries = [];
-      ctx.emit(web, "webserver/entry-url", origin + "/", entries);
-      const url = entries.find((e) => e.label === "dsh web")?.url;
-      if (!url) throw Error("DSH login provider unavailable");
-      const { res } = await local(origin, url);
-      cookie = res.headers["set-cookie"]
-        ?.map((c) => c.split(";")[0])
-        .join("; ");
-      if (!cookie || dead) throw Error("DSH admission failed");
-      let consumed;
-      if (
-        !updateDevices(db, (state) => {
-          const before = state.invite?.id;
-          const accepted = acceptDevice(state, device, m);
-          if (accepted && before && !state.invite) consumed = before;
-          return accepted;
-        })
-      ) {
-        send({ t: "refused" });
-        throw Error();
-      }
-      if (consumed) lastPaired = consumed;
+      origin = "http://127.0.0.1:" + ctx.webServer.port;
+      access = admit(device, m, { close, refuse });
+      if (!access) return refuse();
+      if (access.consumed) lastPaired = access.consumed;
       auth = true;
       historyEnabled = m.history === 1;
       if (typeof m.previous === "string" && /^[a-f0-9]{64}$/.test(m.previous))
@@ -717,7 +743,7 @@ function startHost(ctx, cfg, db, initial, initialLan) {
       }
     }
     const session = {
-      usingRelay: () => !isDirect && (auth || authorizing),
+      usingRelay: () => !dead && !isDirect && (auth || authorizing),
       close,
       receive,
       changed: () => {
@@ -728,10 +754,7 @@ function startHost(ctx, cfg, db, initial, initialLan) {
         if (update) send(update);
       },
       check: (s) => {
-        if (auth && !s.allowed[device]) {
-          send({ t: "refused" });
-          close();
-        }
+        if (auth && s.allowed[device]?.hubId !== access.id) refuse();
       },
     };
     sessions.set(id, session);

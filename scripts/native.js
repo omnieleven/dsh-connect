@@ -91,15 +91,25 @@ function staticKernel(source) {
     throw Error(
       "Review Cordis config expression support before changing DSH version",
     );
-  // Cordis 4.3.1 calls the existing plugin API "use". Register the alias
-  // through Cordis so callers retain their own injection and disposal scope.
-  // Both the Web page and the Desktop guest use this 4.3.0 kernel.
+  // The Web and Desktop guest kernels use Cordis 4.3.0. Later 0.4 clients
+  // call plugin() as use() and read ctx.reflect/registry through well-known
+  // symbols (including from the Desktop's installed client-modules).
+  // Alias these names to the original scoped registries, preserving the
+  // caller's injection and disposal rules. Fail the build on kernel drift.
   const registry = 'this.mixin("registry",["inject","plugin"])';
-  if (source.split(registry).length !== 2)
+  const context = "static intercept=";
+  const aliases = [
+    'static services=Symbol.for("cordis.services");',
+    'get [Symbol.for("cordis.services")](){return this.reflect}',
+    'static components=Symbol.for("cordis.components");',
+    'get [Symbol.for("cordis.components")](){return this.registry}',
+  ].join("");
+  if (source.split(registry).length !== 2 || source.split(context).length !== 2)
     throw Error(
       "Review Cordis plugin registration before changing DSH version",
     );
   return source
+    .replace(context, aliases + context)
     .replace(registry, registry + ',this.mixin("registry",{plugin:"use"})')
     .replace(
       evaluator,

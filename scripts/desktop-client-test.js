@@ -19,6 +19,38 @@ import {
   permitted,
 } from "../desktop/graph.js";
 import { shellRelease } from "../web/releases.js";
+import { desktopWorkspaceFrame } from "../web/bridge.js";
+
+test("A newer Desktop can read old workspace snapshots without enabling deletion", () => {
+  const baseline = {
+    items: [{ name: "Studio" }],
+    environments: [],
+    archivedSessionIds: [],
+    pinnedSessionIds: [],
+  };
+  const item = (type, value) =>
+    JSON.stringify({ type: "item", streamId: "1", value: { type, value } });
+  for (const type of ["baseline", "replace"]) {
+    const old = item(type, baseline);
+    const normalized = desktopWorkspaceFrame(old);
+    assert.equal(
+      normalized,
+      item(type, { ...baseline, capabilities: { sessionDelete: false } }),
+    );
+    const supported = item(type, {
+      ...baseline,
+      capabilities: { sessionDelete: true },
+    });
+    assert.equal(desktopWorkspaceFrame(supported), supported);
+  }
+  for (const other of [
+    item("archived", baseline),
+    item("baseline", { archivedSessionIds: [] }),
+    "invalid",
+  ]) {
+    assert.equal(desktopWorkspaceFrame(other), other);
+  }
+});
 
 const key = () => randomBytes(32).toString("hex");
 const invitation = () => ({
@@ -33,6 +65,11 @@ const payload = (info) =>
 
 test("Desktop and Web accept code, bare payload and legacy invitations without following the wrapper", () => {
   const info = invitation();
+  for (const url of [
+    "http://127.0.0.1:3000/?token=example",
+    "https://app.example.org/dsh/?login=qr#" + payload(info),
+  ])
+    assert.throws(() => parseLink(url), /nativeLogin/);
   const raw = payload({
     ...info,
     token: key(),
@@ -203,6 +240,9 @@ const local = {
     "api-gateway",
     "api-session-controller",
     "client-ui-react",
+    "device-hub",
+    "client-ui-device-info",
+    "client-remote-connection",
     "client-ui-theme",
     "client-ui-plugins",
     "desktop-host",
@@ -238,6 +278,15 @@ test("The Desktop graph accepts only reviewed local entries and revision-bound l
     ],
   };
   const graph = guestGraph(source, remote);
+  assert(graph.entries.some((row) => row.id === prefix + "device-hub"));
+  assert(
+    graph.entries.some((row) => row.id === prefix + "client-ui-device-info"),
+  );
+  assert(
+    !graph.entries.some(
+      (row) => row.id === prefix + "client-remote-connection",
+    ),
+  );
   const earlier = { version: "0.4.0-rc.1", commit: "ffc697b" };
   const next = { version: "0.4.0-rc.3", commit: "1a2b3c4" };
   for (const client of [shellRelease, earlier, next]) {
