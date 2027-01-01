@@ -93,6 +93,10 @@ const publishedSites = new Map([
     "dbc13092e6df89b9aa6cfbf70a70f9c0d157d611", // v0.9.0
     "BGDPNlcg8PFOKytVGbCO1wnNz8EGR+zBX8tp+zIYyqc=",
   ],
+  [
+    "149bb8a127c1b7de63540a7584fcba1fe220fe50", // v0.10.0
+    "wvBcfMctByBPhCciNilIPhv1hHwcyVepqSn+teyHCDs=",
+  ],
 ]);
 
 function publishedFiles(git, ids) {
