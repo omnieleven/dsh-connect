@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   launch,
-  command,
   hostConfig,
   dir,
   ownerURL,
@@ -30,16 +30,16 @@ try {
   );
   assert.equal(await p.locator("#dsh-connect-panel,#toggle").count(), 0);
   await openSettings(p);
-  assert(
-    await p
-      .locator("[data-connect-settings]")
-      .getByText("DSH Connect", { exact: true })
-      .isVisible(),
-  );
+  const panel = p.locator('[data-slot="settings.remoteConnection.extensions"]');
+  await panel.getByRole("heading", { name: "DSH Connect" }).waitFor();
+  assert.equal(await p.getByText("DSH Connect", { exact: true }).count(), 1);
+  await p.getByRole("heading", { name: "访问地址" }).waitFor();
+  await p.getByRole("heading", { name: "配对申请" }).waitFor();
+  await panel.getByRole("heading", { name: "设备管理" }).waitFor();
   const sharing = p.locator("[data-connect-settings=sharing]");
   assert.equal(await sharing.locator(".dsc-choose, .dsc-add").count(), 0);
   console.log(
-    "native settings show owner controls inline, without a host picker",
+    "one native Remote connection panel retains login, approvals and device management",
   );
   await p.getByRole("button", { name: "生成邀请" }).click();
   await p.locator(".dsc-qr img").waitFor({ timeout: 6000 });
@@ -66,6 +66,12 @@ try {
     await picker.locator("input[type=password], .dsc-add").count(),
     0,
   );
+  await picker
+    .locator("textarea")
+    .fill("https://example.org/?login=qr#example");
+  await picker.getByRole("alert").filter({ hasText: "浏览器登录" }).waitFor();
+  assert.equal(await picker.locator("textarea").inputValue(), "");
+  assert.equal(await picker.locator("#dsc-confirm").count(), 0);
   await picker.locator("textarea").fill("invalid");
   await picker.locator("button[type=submit]").click();
   await picker.locator("[role=alert]").waitFor();
@@ -117,7 +123,6 @@ try {
   await p.locator("[data-connect-local]").click();
   await workspace.waitFor({ state: "detached" });
   assert.equal(await p.locator("#root").evaluate((root) => root.inert), false);
-  command(dir, "revoke", desktopDevice);
   console.log("isolated in-app workspace, no popup, return to local");
   await openHosts(p);
   await p.getByRole("dialog", { name: "主机", exact: true }).waitFor();
@@ -143,10 +148,31 @@ try {
     "picker must not query the local sharing route",
   );
   await openSettings(p);
-  web = await browser.newPage({
+  const deviceRow = (id) =>
+    panel.getByRole("listitem").filter({ hasText: id.slice(0, 10) });
+  const signOut = async (id) => {
+    const target = deviceRow(id);
+    await target.getByRole("button", { name: /退出登录/ }).click();
+    await p.getByRole("button", { name: "退出登录", exact: true }).click();
+    await target.waitFor({ state: "detached" });
+    assert(
+      !Object.hasOwn(
+        JSON.parse(readFileSync(dir + "/devices.json")).allowed,
+        id,
+      ),
+    );
+  };
+  await deviceRow(desktopDevice).getByText("离线", { exact: true }).waitFor();
+  assert.equal(await sharing.locator(".dsc-grants").count(), 0);
+  await signOut(desktopDevice);
+  console.log(
+    "the local DSH owner revoked an offline in-app pairing in Device management",
+  );
+  const remote = await browser.newContext({
     viewport: { width: 1280, height: 850 },
     locale: "zh-CN",
   });
+  web = await remote.newPage();
   await web.goto(issue(), { waitUntil: "domcontentloaded" });
   await web.locator("#dsc-confirm").waitFor();
   assert.equal(new URL(web.url()).hash, "");
@@ -154,12 +180,13 @@ try {
   const frame = await paired(web);
   await dismissIntro(frame);
   const device = await deviceFor(web);
-  await p.getByRole("button", { name: "刷新设备" }).click();
-  await p
-    .locator("[data-connect-settings]")
-    .getByText(new RegExp(device.slice(0, 10)))
-    .waitFor({ timeout: 5500 });
-  console.log("device listed after pairing via native plugin");
+  const row = deviceRow(device);
+  await row.getByText("在线", { exact: true }).waitFor();
+  assert.match(await row.innerText(), /DSH Connect/);
+  const signOutTip = sharing.getByText(/^在「设备管理」/);
+  await signOutTip.waitFor();
+  assert.equal(await sharing.locator(".dsc-grants").count(), 0);
+  console.log("the paired device has one native directory row");
   await openHosts(frame);
   assert.equal(
     await frame.locator("[data-connect-settings=sharing]").count(),
@@ -171,6 +198,23 @@ try {
   );
   assert.equal(await frame.locator(".dsc-choose").count(), 1);
   console.log("remote picker available without owner actions");
+  const tab = await web.context().newPage();
+  await tab.goto(web.url(), { waitUntil: "domcontentloaded" });
+  await paired(tab);
+  assert.equal(await deviceFor(tab), device);
+  assert.equal(await row.count(), 1);
+  await signOut(device);
+  await signOutTip.waitFor({ state: "detached" });
+  assert.equal(await sharing.locator(".dsc-grants").count(), 0);
+  for (const page of [web, tab]) {
+    await page.waitForFunction(
+      () => window.__DSH_CONNECT__.getSnapshot().message === "refused",
+    );
+  }
+  await p.getByRole("heading", { name: "设备管理" }).waitFor();
+  console.log(
+    "DSH sign-out revoked the grant and closed both tabs, preserving the local owner",
+  );
 } finally {
   if (web) await revoke(web);
   await browser.close();

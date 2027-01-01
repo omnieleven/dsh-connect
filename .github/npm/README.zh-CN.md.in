@@ -54,7 +54,7 @@ MANAGE="@@MANAGE@@"
 
 1. 将 `CONNECT_DIR` 设为项目与软件包目录外的私有目录绝对路径。Web 版可在启动环境中导出，或写入 `${DSH_HOME:-$HOME/.dsh}/.env`。Desktop 版可写入原 Desktop 配置目录中的 `.env`。管理终端也要导出相同路径。不要将注册密钥写入共享配置文件。未配置主机时，设置面板保留本机配置说明，中继连接保持关闭。
 2. 已有主机沿用原目录。首次部署参见[部署指南](@@REPO@@/blob/@@TAG@@/README.zh-CN.md)。新主机可从核对过的私有文件读取地址，运行 `node "$MANAGE" init --relay-address Studio < relay-access.txt`，用后删除文件。部署方可在私有部署目录运行 `(umask 077 && set -C && node manage.js relay-address > relay-access.txt)` 生成文件。
-3. 启动原 DSH 配置，再生成一次性邀请。
+3. 启动原 DSH 配置。在本机 DSH Web 中打开「设置 → 远程连接 → DSH Connect → 生成邀请」。DSH 自带的登录二维码用于浏览器登录该站点，Connect 的「添加主机」使用单独的邀请。要撤销配对，可在「设备管理」对相应的 **DSH Connect** 条目点「退出登录」。也可以用命令行生成邀请。
 
 ```sh
 node "$MANAGE" invite --no-print

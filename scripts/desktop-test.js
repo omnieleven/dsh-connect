@@ -46,6 +46,7 @@ function fixture(t, version = "0.4", admin) {
     [version === "0.4"
       ? "connection:authentication"
       : "connection.authentication"]: {
+      register() {},
       authenticate({ headers }) {
         return headers.cookie === credential
           ? { peer: owner }
@@ -62,6 +63,7 @@ function fixture(t, version = "0.4", admin) {
   function enable() {
     const ctx = {
       get: (id) => services[id],
+      inject() {},
       effect: (fn) => cleanups.push(fn()),
       clientModules: { onGraphChanged: () => () => {} },
       webServer: {

@@ -41,7 +41,8 @@ try {
   rmSync(profile, { recursive: true, force: true });
 }
 
-function slotsFor(url, framed = false, version = "0.4.0-rc.2") {
+const extension = "settings.remoteConnection.extensions";
+function slotsFor(url, framed = false, version = "0.4.0-rc.2", late) {
   let module;
   const isolated = {
     location: new URL(url),
@@ -58,6 +59,7 @@ function slotsFor(url, framed = false, version = "0.4.0-rc.2") {
     window: isolated,
     top: framed ? {} : isolated,
     location: isolated.location,
+    queueMicrotask,
   };
   runInNewContext(read(join("plugin", inner.exports["./client"])), context);
   assert.equal(module.id, "dsh-connect");
@@ -70,11 +72,20 @@ function slotsFor(url, framed = false, version = "0.4.0-rc.2") {
       effect: (fn) => fn(),
       locale: { register() {} },
       slots: {
-        inject: (_, run) => run(),
+        inject(name, run) {
+          if (late && name === extension) {
+            late.mount = run;
+            return () => late.remove?.();
+          }
+          const stop = run();
+          if (late && name === "settings.section") late.stop = stop;
+          return stop;
+        },
         register(options, component) {
           assert.equal(typeof component, "function");
           assert(!slots.has(options.name), "duplicate " + options.name);
           slots.set(options.name, options);
+          return () => slots.delete(options.name);
         },
       },
     });
@@ -91,7 +102,10 @@ for (const version of ["0.4.0-rc.1", "0.4.0-rc.2", "0.4.0-rc.3", "0.4.1"]) {
     assert.equal(entry.inject().api.getSnapshot().local, true);
     assert.equal(entry.inject().api.getSnapshot().desktop, true);
     assert(!slots.has("conversation.hero.options"));
-    assert.equal(slots.has("settings.section"), slots === loopback);
+    assert.equal(slots.has("settings.section"), false);
+    assert.equal(slots.has("settings.section.icon"), false);
+    assert.equal(slots.has("settings.remoteConnection.content"), false);
+    assert.equal(slots.has(extension), slots === loopback);
     assert.equal(slots.has("plugins.bundle.config"), slots === desktop);
   }
 }
@@ -99,9 +113,21 @@ for (const version of ["0.4.0-rc.0", "0.5.0-rc.1", "0.5.0"]) {
   const outside = slotsFor("dsh-app://app/", false, version);
   assert(!outside.has("sidebar.footer.action"));
 }
-const legacy = slotsFor("http://127.0.0.1:3000/", false, "0.3.0-rc.5");
+const late = {};
+const legacy = slotsFor("http://127.0.0.1:3000/", false, "0.3.0-rc.5", late);
 assert.equal(legacy.get("settings.section")?.id, "dsh-connect");
 assert(!legacy.has("sidebar.footer.action"));
+late.remove = late.mount();
+assert.equal(legacy.get(extension)?.id, "dsh-connect");
+assert(!legacy.has("settings.section") && !legacy.has("settings.section.icon"));
+late.remove();
+await Promise.resolve();
+assert(!legacy.has(extension));
+assert(legacy.has("settings.section") && legacy.has("settings.section.icon"));
+late.remove = late.mount();
+late.stop();
+await Promise.resolve();
+assert.equal(legacy.size, 0);
 assert.equal(slotsFor("dsh-app://shell/").size, 0);
 assert.equal(slotsFor("dsh-app://app/", true).size, 0);
 assert.equal(slotsFor("https://app.example.org/").size, 0);

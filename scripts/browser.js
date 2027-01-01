@@ -159,7 +159,7 @@ export async function openSettings(frame) {
     .last()
     .click({ timeout: 7000 });
   await frame
-    .getByText("DSH Connect", { exact: true })
+    .getByText(/^(远程连接|Remote connection)$/)
     .first()
     .click({ timeout: 8000 });
   await frame

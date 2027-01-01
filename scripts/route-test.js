@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import QR from "qrcode";
 import {
   dir,
   hostConfig,
@@ -40,6 +41,30 @@ async function scan(update = false) {
   command(dir, "invite", "--no-print");
   await page.locator("#dsc-start").click();
   if (update) await settings.locator(".dsc-add").click();
+  if (!update) {
+    // A native DSH browser login QR must neither redeem the code nor
+    // prevent a subsequent Connect pairing in the same dialog.
+    const login = "https://login.example.org/?login=qr#example";
+    let requests = 0;
+    await page.route("https://login.example.org/**", (route) => {
+      requests++;
+      return route.abort();
+    });
+    await settings.locator("input[type=file]").setInputFiles({
+      name: "login.png",
+      mimeType: "image/png",
+      buffer: await QR.toBuffer(login),
+    });
+    await settings
+      .getByRole("alert")
+      .filter({ hasText: "浏览器登录" })
+      .waitFor();
+    assert.equal(await settings.locator("textarea").inputValue(), "");
+    assert.equal(await settings.locator("#dsc-confirm").count(), 0);
+    assert.equal(requests, 0);
+    assert.equal(sockets.length, before);
+    assert(devices().invite);
+  }
   await settings
     .locator("input[type=file]")
     .setInputFiles(join(dir, "pair.png"));

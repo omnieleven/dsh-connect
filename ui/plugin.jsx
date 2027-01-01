@@ -11,7 +11,12 @@ import {
   IconRefreshOutlineRegular,
   IconLinkOutlineRegular,
 } from "@deepseek-ai/dsh-client-ui-primitives/client";
-import { createModel, previewModes, readingSizes } from "./model.js";
+import {
+  createModel,
+  nativeLogin,
+  previewModes,
+  readingSizes,
+} from "./model.js";
 import { desktopClient, desktopVersion } from "../desktop/client.js";
 import { messages } from "./messages.js";
 import { connectionPlan, parseRelayCode, relayPrefix } from "./config.js";
@@ -555,6 +560,10 @@ function privateSetup(value) {
     /^[a-f0-9]{64}$/i.test(value.trim())
   );
 }
+function inviteWarning(value) {
+  if (privateSetup(value)) return "privateCodeError";
+  return nativeLogin(value) ? "nativeLogin" : "";
+}
 function Hosts({ api, state, pair, setAdding, share, t }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -569,9 +578,7 @@ function Hosts({ api, state, pair, setAdding, share, t }) {
       setError(
         e.message === "desktopOnly"
           ? "desktopOnly"
-          : code.trim().startsWith(relayPrefix)
-            ? "privateCodeError"
-            : "invalidLink",
+          : inviteWarning(code) || "invalidLink",
       );
     }
   }
@@ -758,17 +765,18 @@ function Hosts({ api, state, pair, setAdding, share, t }) {
             maxLength={6000}
             value={text}
             onPaste={(e) => {
-              if (privateSetup(e.clipboardData.getData("text"))) {
+              const warning = inviteWarning(e.clipboardData.getData("text"));
+              if (warning) {
                 e.preventDefault();
                 setText("");
-                setError("privateCodeError");
+                setError(warning);
               }
             }}
             onChange={(e) => {
               const value = e.target.value;
-              const blocked = privateSetup(value);
-              setError(blocked ? "privateCodeError" : "");
-              setText(blocked ? "" : value);
+              const warning = inviteWarning(value);
+              setError(warning);
+              setText(warning ? "" : value);
             }}
             placeholder={t(firstDesktop ? "otherCode" : "invitePlaceholder")}
           />
@@ -1424,7 +1432,7 @@ function LocalAccess({ data, load, busy, t }) {
     </div>
   );
 }
-function Invitation({ data, busy, load, t }) {
+function Invitation({ data, busy, load, compact, t }) {
   const { invite, pending, host } = data;
   const [copied, setCopied] = useState(false);
   return (
@@ -1438,6 +1446,7 @@ function Invitation({ data, busy, load, t }) {
           {(!invite || !data.local) && (
             <Button
               variant="primary"
+              size={compact ? "sm" : undefined}
               disabled={busy}
               onClick={() => {
                 setCopied(false);
@@ -1539,7 +1548,7 @@ function Invitation({ data, busy, load, t }) {
     </>
   );
 }
-function Owner({ data, load, busy, pairing, onBack, t }) {
+function Owner({ data, load, busy, pairing, onBack, remote, t }) {
   const [revoke, setRevoke] = useState("");
   if (!data) return busy ? <p role="status">{t("loadingHost")}</p> : null;
   if (data.setup && (data.setup !== "newHost" || !desktop()))
@@ -1599,6 +1608,12 @@ function Owner({ data, load, busy, pairing, onBack, t }) {
   if (data.setup) return settings;
   const { host, devices, online } = data;
   const native = desktop() && npmPackage.startsWith("@") && data.connection;
+  const listed = remote?.listed;
+  // The local grant read and DSH's directory can finish in either order.
+  // Never render a second copy while the two snapshots disagree.
+  const synced = !remote?.loading && data.directory === remote?.revision;
+  const all = Object.entries(devices);
+  const grants = all.filter(([, d]) => !listed?.includes(d.hubId));
   return (
     <div className="dsc-stack">
       {native ? (
@@ -1643,66 +1658,79 @@ function Owner({ data, load, busy, pairing, onBack, t }) {
           )}
         </div>
       ) : (
-        <Invitation data={data} busy={busy} t={t} load={load} />
+        <>
+          {remote && <p>{t(remote.hint)}</p>}
+          <Invitation
+            data={data}
+            busy={busy}
+            t={t}
+            load={load}
+            compact={!!remote}
+          />
+          {grants.length < all.length && <small>{t("signOutPairing")}</small>}
+        </>
       )}
       {settings}
-      <section className="dsc-stack dsc-grants">
-        <div className="dsc-row">
-          <strong>{t("authorized")}</strong>
-          <Button
-            size="sm"
-            disabled={busy}
-            aria-label={t("refresh")}
-            onClick={() => load()}
-          >
-            <IconRefreshOutlineRegular size={16} />
-          </Button>
-        </div>
-        {!Object.keys(devices).length && <small>{t("noDevices")}</small>}
-        {Object.entries(devices).map(([id, d]) => (
-          <div key={id} className="dsc-item">
-            {revoke === id ? (
-              <>
-                <span>{t("revokePrompt", { name: d.name })}</span>
-                <Button size="sm" onClick={() => setRevoke("")}>
-                  {t("cancel")}
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setRevoke("");
-                    load({ "x-revoke-device": id });
-                  }}
-                >
-                  {t("confirmRevoke")}
-                </Button>
-              </>
-            ) : (
-              <>
-                <span>
-                  {d.name} · {id.slice(0, 10)}
-                  <small>
-                    {new Date(d.since).toLocaleString(
-                      document.documentElement.lang,
-                    )}
-                  </small>
-                </span>
-                <Button size="sm" onClick={() => setRevoke(id)}>
-                  {t("revoke")}
-                </Button>
-              </>
-            )}
+      {synced && (!listed || grants.length > 0) && (
+        <section className="dsc-stack dsc-grants">
+          <div className="dsc-row">
+            <strong>{t(listed ? "otherGrants" : "authorized")}</strong>
+            <Button
+              size="sm"
+              disabled={busy}
+              aria-label={t("refresh")}
+              onClick={() => load()}
+            >
+              <IconRefreshOutlineRegular size={16} />
+            </Button>
           </div>
-        ))}
-      </section>
+          {!grants.length && <small>{t("noDevices")}</small>}
+          {grants.map(([id, d]) => (
+            <div key={id} className="dsc-item">
+              {revoke === id ? (
+                <>
+                  <span>{t("revokePrompt", { name: d.name })}</span>
+                  <Button size="sm" onClick={() => setRevoke("")}>
+                    {t("cancel")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setRevoke("");
+                      load({ "x-revoke-device": id });
+                    }}
+                  >
+                    {t("confirmRevoke")}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <span>
+                    {d.name} · {id.slice(0, 10)}
+                    <small>
+                      {new Date(d.since).toLocaleString(
+                        document.documentElement.lang,
+                      )}
+                    </small>
+                  </span>
+                  <Button size="sm" onClick={() => setRevoke(id)}>
+                    {t("revoke")}
+                  </Button>
+                </>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
     </div>
   );
 }
 
 // Each owner has a single inline settings surface. DSH's Plugin Manager
 // provides it for npm installs. Standalone installations use native Settings.
-function Sharing({ embedded = false, pairing = false, onBack, t }) {
+function Sharing({ embedded = false, pairing = false, onBack, remote, t }) {
   const [data, setData] = useState(null);
+  const directory = remote?.revision;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
@@ -1752,6 +1780,7 @@ function Sharing({ embedded = false, pairing = false, onBack, t }) {
           connectionPlan(data.host, result.host);
         setData((before) => ({
           ...result,
+          directory,
           moved: move?.relayChanged,
           paired:
             pairing &&
@@ -1805,6 +1834,12 @@ function Sharing({ embedded = false, pairing = false, onBack, t }) {
   }, []);
   useEffect(() => {
     if (!data?.host || busy) return;
+    // Sync local grants only when native membership changes. A previously
+    // offline grant may have reconnected or been revoked in Device management.
+    if (directory !== data.directory) {
+      load({}, true);
+      return;
+    }
     if (!data.pending) {
       if (data.online || !data.host.relay) return;
       const retry = setTimeout(() => load({}, true), 5000);
@@ -1827,7 +1862,7 @@ function Sharing({ embedded = false, pairing = false, onBack, t }) {
       Math.max(0, Math.min(5000, remaining)),
     );
     return () => clearTimeout(timer);
-  }, [data, busy]);
+  }, [data, busy, directory]);
   return (
     <div
       className="dsc-settings"
@@ -1842,6 +1877,7 @@ function Sharing({ embedded = false, pairing = false, onBack, t }) {
       ) : (
         <Owner
           pairing={pairing}
+          remote={remote}
           onBack={onBack}
           data={data}
           busy={busy}
@@ -1970,6 +2006,99 @@ function Overlay({ api, t }) {
     );
   return state.open ? <HostPicker api={api} state={state} t={t} /> : null;
 }
+function RemoteSharing({ t, useRemoteConnection, useResource }) {
+  // Consume the public availability flag only. Native login links, QR
+  // tickets and approval decisions stay with DSH's own settings section.
+  const available = useRemoteConnection(
+    (state) => state.deployment?.availability === "available",
+  );
+  // Share the native Device section's resource. If the directory is
+  // absent or unavailable, the host can still manage all saved grants.
+  const directory = useResource("dsh-resource://device-hub/devices?retry=0");
+  const listed =
+    directory.status === "live" && directory.value.currentDeviceId
+      ? directory.value.devices
+          .filter((d) => d.kind === "dsh-connect")
+          .map((d) => d.id)
+          .sort()
+      : undefined;
+  return (
+    <section className="dsc-remote" aria-label="DSH Connect">
+      <h3>DSH Connect</h3>
+      <Sharing
+        t={t}
+        remote={{
+          hint: available ? "connectInvite" : "privateInvite",
+          listed,
+          loading: directory.status === "loading",
+          revision: listed?.join(),
+        }}
+      />
+    </section>
+  );
+}
+
+// The built-in Remote connection plugin can appear late, reload, or be
+// absent. Keep a single owner entry for the lifetime of the settings shell.
+function sharingSettings(ctx, slot) {
+  const extension = "settings.remoteConnection.extensions";
+  ctx.slots.inject("settings.section", () => {
+    let live = true,
+      integrated = false,
+      fallback;
+    function standalone() {
+      if (!live || integrated || fallback) return;
+      const section = ctx.slots.register(
+        {
+          name: "settings.section",
+          id: "dsh-connect",
+          locale: "dsh-connect",
+          label: () => "DSH Connect",
+          order: 26,
+        },
+        (props) => <Sharing {...props} embedded />,
+      );
+      const icon = slot(
+        "settings.section.icon",
+        ({ size }) => <Device size={size} />,
+        {
+          id: "dsh-connect",
+        },
+      );
+      fallback = () => {
+        icon();
+        section();
+      };
+    }
+    const stop = ctx.slots.inject(extension, () => {
+      const remove = ctx.slots.register(
+        {
+          name: extension,
+          id: "dsh-connect",
+          locale: "dsh-connect",
+          order: -10,
+        },
+        RemoteSharing,
+      );
+      integrated = true;
+      fallback?.();
+      fallback = undefined;
+      return () => {
+        remove();
+        integrated = false;
+        // Let parent-slot teardown finish before restoring a missing section.
+        queueMicrotask(standalone);
+      };
+    });
+    standalone();
+    return () => {
+      live = false;
+      stop();
+      fallback?.();
+    };
+  });
+}
+
 export function apply(ctx) {
   let api = window.__DSH_CONNECT__;
   if (!api) {
@@ -2018,14 +2147,7 @@ export function apply(ctx) {
       slot("plugins.bundle.config", Sharing, { key: npmPackage });
       slot("plugins.bundle.activation", Activation, { key: npmPackage });
     } else {
-      slot("settings.section", (props) => <Sharing {...props} embedded />, {
-        id: "dsh-connect",
-        label: () => "DSH Connect",
-        order: 26,
-      });
-      slot("settings.section.icon", ({ size }) => <Device size={size} />, {
-        id: "dsh-connect",
-      });
+      sharingSettings(ctx, slot);
     }
   } else {
     slot("settings.general.item", ReadingSize, {

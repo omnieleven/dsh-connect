@@ -133,6 +133,26 @@
   max-width: 610px;
   width: 100%;
 }
+.dsc-remote {
+  min-width: 0;
+}
+.dsc-remote h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+}
+.dsc-remote .dsc-settings {
+  box-sizing: border-box;
+  max-width: none;
+  padding: 16px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-xl);
+  background: var(--dsw-alias-settings-card-fill);
+}
+.dsc-remote .dsc-settings > .dsc-stack {
+  gap: 12px;
+}
 .dsc-stack {
   gap: 16px;
 }
@@ -379,6 +399,13 @@
 .dsc-identity {
   min-width: 0;
   font-size: 17px;
+}
+.dsc-remote .dsc-identity,
+.dsc-remote .dsc-facts {
+  font-size: 14px;
+}
+.dsc-remote strong {
+  font-weight: 500;
 }
 .dsc-identity > svg,
 .dsc-host-heading > button {

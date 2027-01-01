@@ -7,7 +7,11 @@ import {
   synchronize,
   restoreLive,
 } from "./hydrate.js";
-import { compatibleRelease, workspaceModules } from "./releases.js";
+import {
+  compatibleRelease,
+  reviewedReleases,
+  workspaceModules,
+} from "./releases.js";
 import { bindStorage } from "./storage.js";
 import { resident } from "./stable.js";
 import { gateway } from "./bridge.js";
@@ -19,6 +23,8 @@ import { appWorker, sitePath } from "./site.js";
 const prefix = "@deepseek-ai/dsh-";
 const hmr = prefix + "client-hmr";
 const runner = prefix + "cordis-client-runner";
+const primitives = prefix + "client-ui-primitives";
+const hostUI = "dsh-connect-host-primitives";
 const join = (session, path) => {
   // A tunnel URL must never fall through to the static file host if this
   // document loses its controller or a different application takes over.
@@ -127,7 +133,13 @@ export function checkWorkspace(shell, graph, integrity) {
     entries.set(row.id, row);
   }
   if (!entries.has("dsh-connect")) throw Error("MISSING_PLUGIN");
-  for (const id of workspaceModules) {
+  const useHostUI = !reviewedReleases.some(
+    (row) => row.version === graph.release.version,
+  );
+  if (entries.has(hostUI)) throw Error("DSH_VERSION");
+  for (const id of useHostUI
+    ? [...workspaceModules, primitives]
+    : workspaceModules) {
     const row = entries.get(id);
     if (
       typeof row?.rev !== "string" ||
@@ -137,6 +149,24 @@ export function checkWorkspace(shell, graph, integrity) {
     )
       throw Error("DSH_VERSION");
   }
+  if (useHostUI) return { ...entries.get(primitives), id: hostUI };
+}
+
+// Newer DSH conversations use components absent from the resident shell
+// (e.g. UserMessageBubble.Group). Load their matching, integrity-checked
+// primitives with the live workspace. Keep the original bootstrap module
+// for the shell and never mutate registrations shared across host switches.
+export function workspaceRegistration(reg, ui) {
+  if (!ui) return reg;
+  if (reg.id === primitives) return { ...reg, id: ui.id };
+  return {
+    ...reg,
+    factory(require) {
+      const scoped = (name) =>
+        require(name === primitives + "/client" ? ui.id : name);
+      return reg.factory(Object.assign(scoped, require));
+    },
+  };
 }
 
 // A fetch can finish well before DSH has read and decoded its response.
@@ -360,7 +390,8 @@ export function browserRuntime(language, createRpc) {
     }
     const rows = await script(session, url);
     ensure(session);
-    for (const reg of rows) target.load(reg);
+    for (const reg of rows)
+      target.load(workspaceRegistration(reg, session.hostUI));
     if (session.activating && !session.localMode) session.link?.progress();
   }
   async function prepare(session, graph) {
@@ -379,17 +410,23 @@ export function browserRuntime(language, createRpc) {
         graph.entries.find((entry) => entry.id === row.id) ?? {};
       return config === undefined ? row : { ...row, config };
     });
-    const entries = [...resident, ...consumersFirst(additions)];
+    // DSH treats primitives as immediately available. Resolve them before
+    // importing any host module that synchronously requires them.
+    const ordered = consumersFirst(additions);
+    const jobs = additions.filter((row) => !row.isolation?.script);
+    if (session.hostUI) {
+      ordered.unshift(session.hostUI);
+      jobs.unshift(session.hostUI);
+    }
+    const entries = [...resident, ...ordered];
     const batches = [
       ...base.batches,
-      ...additions
-        .filter((row) => !row.isolation?.script)
-        .map((row) => ({
-          phase: "application",
-          url: row.url,
-          rev: row.rev,
-          entries: [row.id],
-        })),
+      ...jobs.map((row) => ({
+        phase: "application",
+        url: row.url,
+        rev: row.rev,
+        entries: [row.id],
+      })),
     ];
     if (session.localMode) {
       // The combined response has an independent build-time SRI hash.
@@ -409,7 +446,6 @@ export function browserRuntime(language, createRpc) {
         cached.set(key, [reg]);
       }
     }
-    const jobs = additions.filter((row) => !row.isolation?.script);
     // Fetch concurrently while the current DSH home remains fully usable.
     let index = 0;
     await Promise.all(
@@ -420,7 +456,8 @@ export function browserRuntime(language, createRpc) {
             throw Error("Missing DSH module digest");
           const registered = await script(session, row.url);
           ensure(session);
-          if (!registered.some((reg) => reg.id === row.id && !reg.chunk))
+          const id = row.id === hostUI ? primitives : row.id;
+          if (!registered.some((reg) => reg.id === id && !reg.chunk))
             throw Error("Missing registration: " + row.id);
         }
       }),
@@ -453,7 +490,7 @@ export function browserRuntime(language, createRpc) {
     ensure(session);
     await boot.promise;
     ensure(session);
-    checkWorkspace(base.release, graph, integrity);
+    const ui = checkWorkspace(base.release, graph, integrity);
     signal.throwIfAborted();
     if (
       session.seedWorkspace &&
@@ -470,6 +507,7 @@ export function browserRuntime(language, createRpc) {
       ? context.get("connection").generation.getSnapshot()
       : undefined;
     session.accepted = graph;
+    session.hostUI = ui;
     session.integrity = integrity;
     session.loading ??= new Map();
     session.local ??= new Map();
@@ -525,6 +563,7 @@ export function browserRuntime(language, createRpc) {
     ensure(session);
     mark("cache-verified");
     session.core = core;
+    session.hostUI = undefined;
     session.localMode = true;
     session.integrity = core.integrity;
     session.loading = new Map();

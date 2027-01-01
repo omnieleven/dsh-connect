@@ -1,5 +1,5 @@
 // A socket is pinned to its original session even during an overlapping switch.
-export function gateway(session, url) {
+export function gateway(session, url, readFrame) {
   class TunnelSocket extends EventTarget {
     readyState = 0;
     constructor(url) {
@@ -17,8 +17,10 @@ export function gateway(session, url) {
           this.dispatchEvent(new Event("open"));
         }
         if (m.t === "closed") this.finish();
-        if (m.t === "data" && this.readyState === 1)
-          this.dispatchEvent(new MessageEvent("message", { data: m.data }));
+        if (m.t === "data" && this.readyState === 1) {
+          const data = readFrame ? readFrame(m.data) : m.data;
+          this.dispatchEvent(new MessageEvent("message", { data }));
+        }
       };
       if (session.localMode) {
         this.pending = channel.port2;
@@ -58,4 +60,32 @@ export function gateway(session, url) {
     }
   }
   return new TunnelSocket(url);
+}
+
+// Desktop runs its own installed client against the selected Host. DSH
+// 0.4.1 reads capabilities.sessionDelete even on 0.4.0 workspace snapshots.
+// Older Hosts cannot delete sessions. Never infer or override a permission.
+export function desktopWorkspaceFrame(text) {
+  if (typeof text !== "string" || !text.includes('"archivedSessionIds"'))
+    return text;
+  try {
+    const frame = JSON.parse(text);
+    const event = frame?.value;
+    const state = event?.value;
+    if (
+      frame?.type === "item" &&
+      typeof frame.streamId === "string" &&
+      (event?.type === "baseline" || event?.type === "replace") &&
+      state &&
+      !Object.hasOwn(state, "capabilities") &&
+      Array.isArray(state.items) &&
+      Array.isArray(state.environments) &&
+      Array.isArray(state.archivedSessionIds) &&
+      Array.isArray(state.pinnedSessionIds)
+    ) {
+      state.capabilities = { sessionDelete: false };
+      return JSON.stringify(frame);
+    }
+  } catch {}
+  return text;
 }

@@ -54,7 +54,7 @@ MANAGE="@@MANAGE@@"
 
 1. Configure `CONNECT_DIR` as an absolute path to a dedicated private directory outside the project and package. For Web, export it in the environment that starts DSH or set it in `${DSH_HOME:-$HOME/.dsh}/.env`. For Desktop, set it in the existing Desktop profile’s `.env`. Use the same path in the management terminal. Keep the private directory out of source control. Do not set the registration secret in a shared environment file. Until configured, the settings panel shows setup instructions and no relay connection is made.
 2. Reuse any existing directory. For a new deployment see the [setup guide](@@REPO@@#choose-your-host). To register a new host, run `node "$MANAGE" init --relay-address Studio < relay-access.txt` with a verified, restricted private address file. Delete the file after use. The relay owner can create the file with `(umask 077 && set -C && node manage.js relay-address > relay-access.txt)` in a private deployment directory.
-3. Start your original DSH profile, then create a single-use invitation.
+3. Start your original DSH profile. In DSH Web on the host, choose **Settings → Remote connection → DSH Connect → Create invite**. DSH's own login QR signs a browser into that site. Use a Connect invitation for **Add host**. To revoke a pairing, sign out its **DSH Connect** entry under **Device management**. You can also create an invitation from the command line.
 
 ```sh
 node "$MANAGE" invite --no-print

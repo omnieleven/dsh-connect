@@ -332,6 +332,7 @@ test("manual disconnect closes an active transport even if storage becomes read-
 
 import {
   checkWorkspace,
+  workspaceRegistration,
   consumersFirst,
   teardownGraphs,
   scriptKey,
@@ -1247,7 +1248,8 @@ test("DSH 0.4 upgrades can connect online without implicitly trusting offline co
 test("online compatibility requires the workspace APIs and digest-bound modules", () => {
   const rev = "abcdef012345";
   const release = { version: "0.4.0-rc.3", commit: "123abcd" };
-  const entries = workspaceModules.map((id) => ({
+  const primitives = "@deepseek-ai/dsh-client-ui-primitives";
+  const entries = [...workspaceModules, primitives].map((id) => ({
     id,
     rev,
     url: "plugins/??" + id + "/client.js&rev=" + rev,
@@ -1262,7 +1264,18 @@ test("online compatibility requires the workspace APIs and digest-bound modules"
     checkWorkspace(shellRelease, { release, entries: rows }, digests);
   assert.throws(() => check(entries), /MISSING_PLUGIN/);
   entries.push({ id: "dsh-connect" });
-  check(entries);
+  const ui = check(entries);
+  assert.notEqual(ui.id, primitives);
+  const core = entries.find((row) => row.id === primitives);
+  assert.equal(ui.url, core.url);
+  assert.throws(() => check(entries.filter((r) => r !== core)), /DSH_VERSION/);
+  assert.throws(() => check([...entries, ui]), /DSH_VERSION/);
+  for (const release of reviewedReleases) {
+    assert.equal(
+      checkWorkspace(shellRelease, { release, entries }, integrity),
+      undefined,
+    );
+  }
   for (const bad of [
     undefined,
     [],
@@ -1280,6 +1293,35 @@ test("online compatibility requires the workspace APIs and digest-bound modules"
       () => check(entries, { ...integrity, [entries[0].url]: sri }),
       /DSH_VERSION/,
     );
+});
+
+test("Live DSH components follow the host without changing shell or cached factories", () => {
+  const ui = { id: "host-ui" };
+  const name = "@deepseek-ai/dsh-client-ui-primitives";
+  const chunk = Object.freeze({ id: name, chunk: "client.blocks.js" });
+  assert.deepEqual(workspaceRegistration(chunk, ui), { ...chunk, id: ui.id });
+  assert.equal(workspaceRegistration(chunk), chunk);
+  const consumer = Object.freeze({
+    id: "conversation",
+    factory(require) {
+      return [
+        require(name + "/client"),
+        require("react"),
+        require.asset("icon"),
+      ];
+    },
+  });
+  const resolve = Object.assign((id) => id, { asset: (path) => "/" + path });
+  assert.deepEqual(workspaceRegistration(consumer, ui).factory(resolve), [
+    ui.id,
+    "react",
+    "/icon",
+  ]);
+  assert.deepEqual(workspaceRegistration(consumer).factory(resolve), [
+    name + "/client",
+    "react",
+    "/icon",
+  ]);
 });
 
 test("edge gestures honor direction, reach, timing and panel availability", () => {

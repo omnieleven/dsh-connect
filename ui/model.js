@@ -28,12 +28,31 @@ export const SHORTCUTS = "dsh.connect.shortcuts";
 export const modes = ["auto", "direct", "relay"];
 const validMode = (m) => modes.includes(m);
 const display = (host) => validate(host, "shortcut");
+
+// Recognize DSH's own browser credentials locally. Do not follow, redeem or
+// reinterpret a native QR token as a Connect invitation.
+function loginURL(url) {
+  return (
+    ["http:", "https:"].includes(url.protocol) &&
+    (url.searchParams.get("login") === "qr" || url.searchParams.has("token"))
+  );
+}
+export function nativeLogin(text) {
+  if (!/^\s*https?:/i.test(text)) return false;
+  try {
+    return loginURL(new URL(text));
+  } catch {
+    return false;
+  }
+}
+
 export function parseLink(text) {
   const raw = text.trim();
   if (raw.length > 6200) throw Error("invalid invitation");
   if (raw.startsWith("dsh-connect:")) return parseInvitation(raw.slice(12));
   if (/^[A-Za-z0-9_-]+$/.test(raw)) return parseInvitation(raw);
   const url = new URL(raw);
+  if (loginURL(url)) throw Error("nativeLogin");
   endpoint(url.origin, "web");
   if (!["http:", "https:"].includes(url.protocol)) throw Error("invalid URL");
   if (url.username || url.password) throw Error("invalid URL");

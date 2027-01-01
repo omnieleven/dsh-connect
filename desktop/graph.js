@@ -13,7 +13,7 @@ client-connection client-file-upload client-input-trigger client-locale client-m
 client-resources client-shortcuts client-ui-action-cards client-ui-agent-preset
 client-ui-agent-team client-ui-approval client-ui-attachment client-ui-brand-official
 client-ui-chat client-ui-code-viewer client-ui-commands client-ui-context-menu
-client-ui-conversation client-ui-deliverables client-ui-directory-picker-browse
+client-ui-conversation client-ui-deliverables client-ui-device-info client-ui-directory-picker-browse
 client-ui-dockkit client-ui-file-drag client-ui-goal client-ui-input-trigger
 client-ui-jobs client-ui-layout client-ui-model-selection client-ui-permission-presets
 client-ui-plan client-ui-primitives client-ui-react client-ui-reference client-ui-renderer
@@ -22,7 +22,7 @@ client-ui-session-status client-ui-settings client-ui-settings-general client-ui
 client-ui-sidebar client-ui-sidebar-documentpreview client-ui-sidebar-files
 client-ui-sidebar-right client-ui-sidebar-terminal client-ui-skill client-ui-slots
 client-ui-subagent client-ui-theme client-ui-tool client-ui-trajectory
-client-ui-user-questions client-ui-workspace host-directory-picker-auto message-quotes typert-registry
+client-ui-user-questions client-ui-workspace device-hub host-directory-picker-auto message-quotes typert-registry
 `
     .trim()
     .split(/\s+/)

@@ -1,4 +1,5 @@
 import { updateDevices, readDevices } from "./devices.js";
+import { authentication } from "./peers.js";
 import { randomBytes } from "node:crypto";
 import QR from "qrcode";
 import {
@@ -76,12 +77,10 @@ function desktopOwner(ctx, req, peer) {
     !/^dsh-desktop-session=[A-Za-z0-9_-]{43}$/.test(cookie)
   )
     return false;
-  // DSH 0.4 renamed this Cordis sub-service. Verify the isolated credential
-  // against the same provider and peer as the authenticated route.
-  const auth =
-    ctx.get("connection:authentication") ??
-    ctx.get("connection.authentication");
-  return auth?.authenticate({ headers: { cookie } })?.peer === peer;
+  // Verify the isolated credential against the route's authenticated peer.
+  return (
+    authentication(ctx)?.authenticate({ headers: { cookie } })?.peer === peer
+  );
 }
 
 async function setupInput(req, updating) {

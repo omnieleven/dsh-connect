@@ -1,6 +1,6 @@
 // This file runs only in an opaque, script-only frame. The authenticated
 // carrier, device key and host list never enter this realm.
-import { gateway } from "../web/bridge.js";
+import { desktopWorkspaceFrame, gateway } from "../web/bridge.js";
 
 function memoryStorage(persistent) {
   const map = new Map();
@@ -134,7 +134,7 @@ function setup(event) {
     window.__DSH_TRANSPORT__ = {
       streamBaseUrl: base,
       fetch: call,
-      createWebSocket: (url) => gateway(session, url),
+      createWebSocket: (url) => gateway(session, url, desktopWorkspaceFrame),
       async loadBundle(url) {
         const { port1, port2 } = new MessageChannel();
         return new Promise((resolve, reject) => {

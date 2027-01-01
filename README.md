@@ -46,6 +46,10 @@ The same client works at a site root and a project path such as `/dsh-connect/`.
 
 ## Choose your host
 
+For browser access to a single DSH Web host, try **Settings → Remote connection** first. If the other device can safely reach the advertised address over a LAN, VPN or HTTPS reverse proxy, use DSH's one-time login QR or pairing approval. This requires neither Connect nor a relay. Prefer HTTPS and protect login links containing credentials. See [DSH Remote connection](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.4.0-rc.2/packages/client/remote-connection/README.md).
+
+Use Connect to switch hosts in one client, get end-to-end encryption or keep the DSH Web listener private. Connect tries available direct routes first and can use a self-hosted relay. A DSH login QR signs in to that DSH site. **Add host** in Connect accepts a Connect invitation.
+
 - **Existing DeepSeek Harness Desktop**. Follow the [Desktop guide](DESKTOP.md). Receiving an invitation needs no relay configuration. Skip the standalone host commands.
 - **Standalone DSH Web**. Follow the steps below or [install the packaged plugin](#use-the-packaged-host-plugin) with an existing relay.
 
@@ -107,10 +111,11 @@ node node_modules/dsh-connect/start.js
 
 ## Pair and switch
 
-1. On the computer you want to reach, choose **Hosts → Connect to this computer**. A standalone host or the original file package uses **Settings → DSH Connect → Create invite**. The CLI equivalent is `node manage.js invite --no-print`. It writes `invite.txt` and, when the invitation supports Web and fits a QR code, `pair.png`.
+1. On Desktop, choose **Hosts → Connect to this computer**. In DSH Web on the host, choose **Settings → Remote connection → DSH Connect → Create invite**. With no native Remote connection panel, use **Settings → DSH Connect**. The CLI equivalent is `node manage.js invite --no-print`. It writes `invite.txt` and, when the invitation supports Web and fits a QR code, `pair.png`.
 2. In **Add host**, scan with the Web App, choose an image, or paste the code or full invite link. Compare the fingerprint with the host before confirming. Codes expire after ten minutes by default and work once. Reopening a pending invitation never reveals its secret. Creating a replacement invalidates the previous one.
-3. Select **Hosts** or the active computer’s name at the bottom of the sidebar to add, switch or remove a host. The first click opens the invitation field when the list is empty. Only the local owner can manage sharing.
+3. Select **Hosts** or the active computer’s name at the bottom of the sidebar to add, switch or remove a host. The first click opens the invitation field when the list is empty. Only the local owner can issue Connect invitations or configure the host in the UI.
 4. Desktop opens on Local and remembers the selected session per pairing. The Web App reopens the last successfully loaded host unless explicitly disconnected. Web drafts are scoped per host. Save work before switching, especially attachments, remote terminal work and unsent Desktop drafts.
+5. In **Remote connection → Device management**, locate the **DSH Connect** row matching the device key prefix. **Sign out** revokes that pairing and disconnects all its tabs. Other pairings and independent DSH browser logins stay active. After a restart, offline grants may appear only in the local DSH Connect section. Older grants register on their next connection without pairing again. Removing a host from a client only clears its local record.
 
 ### Language
 
@@ -132,6 +137,8 @@ Install from the clean HTTPS home page. On iPhone or iPad, use Safari **Share �
 - After upgrading, open the new app online once and wait for the workspace to load. A first visit, evicted browser storage or missing verified startup modules requires a connection. See [Security](SECURITY.md) for the local storage trust model.
 
 ### Access management
+
+Update the host plugin to use DSH's native sign-out. In Connect 0.9.0 and earlier, a pairing can appear as an ordinary browser login and reconnect after sign-out. Revoke it in the host's Connect settings or use the CLI. After revoking from the CLI, DSH may keep an offline history row until the next restart. The host's grant list shows which pairings are still authorized.
 
 View or revoke an unused invitation or device locally. The CLI supports `node manage.js list`, `node manage.js revoke <device-public-key>`, `node manage.js revoke invite` and `node manage.js revoke all`. Removing a pairing in the browser clears its local record and drafts. Revoke that device on the host to invalidate its identity. Desktop and each Web origin hold separate device keys. Old shortcuts have no device key. Pair once to use that host within Desktop.
 
@@ -181,6 +188,7 @@ At connection time and after a lost connection, Connect tries the approved Deskt
 
 ## How it fits into DSH
 
+- The local Web plugin adds an invitation through `settings.remoteConnection.extensions`. DSH keeps its login links, QR codes, approvals and device list. Each authenticated Noise session gets its own DSH Connection Peer. Device Hub groups sessions by pairing and calls the Connect logout provider to revoke a grant.
 - The plugin can connect to other hosts and optionally share the local instance. Each remote Desktop selection gets a separate sandboxed DSH context. The owner retains its keys and native permissions. Only approved locally installed UI modules run in the sandbox. See [isolation and limits](SECURITY.md).
 - The Web bundle uses the official version-locked frontend and a startup adapter. One React root, renderer, sidebar and module loader survive host switches. During a restart, `web/core.js` admits a fixed set of pinned DSH bundles. `web/hydrate.js` feeds the saved workspace and message text into DSH’s own session list and native chat display. The authenticated manifest adds the remaining plugins and the host replaces the local display with a real journal. A changed core forces a fresh workspace. Settings can update live.
 - A mounted workspace can span multiple links. After a drop, `web/link.js` discards pending requests. `web/runtime.js` checks identity and the module graph before asking DSH to establish a fresh connection generation. Switching hosts disposes the old workspace.
