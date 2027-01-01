@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { relayAccessAddress } from "./ui/config.js";
+import { webkit } from "playwright-core";
 import {
   launch,
   hostConfig,
@@ -13,7 +15,11 @@ import {
   deviceFor,
   revoke,
 } from "./scripts/browser.js";
-const browser = await launch();
+assert.equal(process.env.CONNECT_TEST_FIXTURE, "1");
+const browser =
+  process.env.TEST_ENGINE === "webkit"
+    ? await webkit.launch({ executablePath: webkit.executablePath() })
+    : await launch();
 const p = await browser.newPage({
   viewport: { width: 1280, height: 850 },
   locale: "zh-CN",
@@ -40,6 +46,40 @@ try {
   assert.equal(await sharing.locator(".dsc-choose, .dsc-add").count(), 0);
   console.log(
     "one native Remote connection panel retains login, approvals and device management",
+  );
+  const original = hostConfig(dir);
+  const other = hostConfig(process.env.SECOND_CONNECT_DIR);
+  const relay = sharing.locator("[data-connect-relay]");
+  await relay.getByText("中继在线").waitFor({ timeout: 8000 });
+  assert.equal(await sharing.locator("input").count(), 0);
+  async function editRelay(target, cancel = false) {
+    await relay.getByRole("button", { name: "编辑中继" }).click();
+    const field = sharing.getByRole("textbox", { name: "中继接入地址" });
+    await field.fill(relayAccessAddress(target));
+    await sharing.getByRole("button", { name: "核对地址" }).click();
+    assert.equal(await field.inputValue(), target.relay);
+    assert(!(await sharing.innerHTML()).includes(target.token));
+    assert(
+      !(
+        await p.evaluate(() =>
+          JSON.stringify([localStorage, sessionStorage, location.href]),
+        )
+      ).includes(target.token),
+    );
+    await sharing
+      .getByRole("button", { name: cancel ? "取消" : "确认并保存" })
+      .click();
+    await relay.getByText("中继在线").waitFor({ timeout: 8000 });
+    const current = hostConfig(dir);
+    assert.equal(current.publicKey, original.publicKey);
+    assert.equal(current.relay, cancel ? original.relay : target.relay);
+    assert.equal(await sharing.locator("input").count(), 0);
+  }
+  await editRelay(other, true);
+  await editRelay(other);
+  await editRelay(original);
+  console.log(
+    "local Web owner can cancel and switch relays without returning credentials or replacing the host",
   );
   await p.getByRole("button", { name: "生成邀请" }).click();
   await p.locator(".dsc-qr img").waitFor({ timeout: 6000 });

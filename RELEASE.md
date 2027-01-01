@@ -1,6 +1,13 @@
-# DSH Connect 0.9.0
+# DSH Connect 0.10.0
 
 English · [简体中文](RELEASE.zh-CN.md)
+
+## Native DSH remote connections
+
+- In DSH Web on the host, open **Settings → Remote connection → DSH Connect** to set up an optional relay and create an invitation. A new standard Web profile can register there without editing configuration files. Keep an existing `CONNECT_DIR` unchanged.
+- Desktop keeps **Plugins → DSH Connect → Settings** and **Hosts → Connect to this computer**. A phone only needs an invitation. Use the system camera for DSH's sign-in QR and the Connect scanner for a Connect invitation.
+- **Update the host plugin for device revocation.** In 0.9.0 and earlier, signing out a browser in DSH could leave the underlying Connect pairing active. Until upgraded, revoke that pairing in Connect on the host. With 0.10.0, signing out the matching **DSH Connect** entry under **Device management** revokes that pairing across tabs. Other logins are independent. Existing grants appear when the device reconnects.
+- Existing relays and pairings work without migration. This release also improves online compatibility with DSH 0.4.1-alpha.2. Offline support stays limited to verified builds.
 
 ## A shared Web app with your own hosts
 
@@ -51,9 +58,9 @@ In the Web app open **Hosts → Reading size on this device** or **Settings → 
 
 ## Installation files
 
-- `dsh-connect-0.9.0.zip` contains the source and lockfile for the [Cloudflare and Node setup](README.md).
-- `dsh-connect-0.9.0.tgz` contains the host plugin and compiled settings UI. Use it as a file dependency in [Desktop](DESKTOP.md) or a separate standalone DSH project. The package is marked private to prevent unintended registry publication.
-- `dsh-connect-web-0.9.0.zip` contains only the static Web deployment. Serve its contents from an HTTPS site root or project directory. The relay and host are separate services.
+- `dsh-connect-0.10.0.zip` contains the source and lockfile for the [Cloudflare and Node setup](README.md).
+- `dsh-connect-0.10.0.tgz` contains the host plugin and compiled settings UI. Use it as a file dependency in [Desktop](DESKTOP.md) or a separate standalone DSH project. The package is marked private to prevent unintended registry publication.
+- `dsh-connect-web-0.10.0.zip` contains only the static Web deployment. Serve its contents from an HTTPS site root or project directory. The relay and host are separate services.
 
 Obtain `SHA256SUMS` from a trusted release. With all three files in one directory, use `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. For a single file, compare its SHA-256 to the matching line.
 

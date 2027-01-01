@@ -953,6 +953,7 @@ test("device administration requires a loopback Web owner and an intentional loc
   assert.equal(route.auth, "required");
   const owner = { principal: { kind: "owner" } };
   const headers = {
+    host: "127.0.0.1:3210",
     origin: "http://127.0.0.1:3210",
     "x-connect-local": "1",
     "x-revoke-device": "browser",
@@ -971,7 +972,11 @@ test("device administration requires a loopback Web owner and an intentional loc
       end() {},
     };
     await route.handler(
-      { headers: { ...headers, ...change }, method },
+      {
+        headers: { ...headers, ...change },
+        socket: { remoteAddress: "127.0.0.1" },
+        method,
+      },
       res,
       peer,
     );

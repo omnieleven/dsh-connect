@@ -46,13 +46,21 @@ dsh plugin --profile web add @@PACKAGE@@@@VERSION_SUFFIX@@
 
 ## Connect the existing host
 
+- **Local DSH Web**. Sign in to `http://127.0.0.1:<port>` on the host. Open **Settings → Remote connection → DSH Connect** and choose **Set up relay** or **Edit relay**. Check the destinations and save. Once the relay is online, create an invitation. Skip relay setup for direct access. DSH’s own login QR and approval still work for browser sign-in.
+- **Desktop**. Enter it in **Plugins → DSH Connect → Settings**. Create invitations in **Hosts → Connect to this computer**.
+- **Receiving devices**. Use a one-time invitation. Never paste the private address into a public Web app, phone or remote DSH window.
+
+With the npm plugin, a standard Web profile creates `${DSH_HOME:-$HOME/.dsh}/profiles/web/.dsh-connect` only on the first successful save. An explicit `CONNECT_DIR` takes precedence. Keep its original path. Before switching relays, keep a private backup of your previous address, close clients using that relay and revoke outstanding invitations. Give each paired device a new invitation to update its addresses. Host settings only change the local connection. They leave your relay deployment and its registration key untouched.
+
+### CLI management
+
 Set the management path for the profile you selected. This example uses Web. For the default Desktop profile, replace `web` with `desktop`.
 
 ```sh
 MANAGE="@@MANAGE@@"
 ```
 
-1. Configure `CONNECT_DIR` as an absolute path to a dedicated private directory outside the project and package. For Web, export it in the environment that starts DSH or set it in `${DSH_HOME:-$HOME/.dsh}/.env`. For Desktop, set it in the existing Desktop profile’s `.env`. Use the same path in the management terminal. Keep the private directory out of source control. Do not set the registration secret in a shared environment file. Until configured, the settings panel shows setup instructions and no relay connection is made.
+1. Set `CONNECT_DIR` to the absolute path of the host’s private directory. For the default Web profile run `export CONNECT_DIR="${DSH_HOME:-$HOME/.dsh}/profiles/web/.dsh-connect"`. Keep the existing path when upgrading. With a custom directory, set the same absolute path in the environment that starts DSH and in the management shell.
 2. Reuse any existing directory. For a new deployment see the [setup guide](@@REPO@@#choose-your-host). To register a new host, run `node "$MANAGE" init --relay-address Studio < relay-access.txt` with a verified, restricted private address file. Delete the file after use. The relay owner can create the file with `(umask 077 && set -C && node manage.js relay-address > relay-access.txt)` in a private deployment directory.
 3. Start your original DSH profile. In DSH Web on the host, choose **Settings → Remote connection → DSH Connect → Create invite**. DSH's own login QR signs a browser into that site. Use a Connect invitation for **Add host**. To revoke a pairing, sign out its **DSH Connect** entry under **Device management**. You can also create an invitation from the command line.
 

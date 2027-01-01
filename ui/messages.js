@@ -343,6 +343,20 @@ const copy = {
     "远端连接已断开，请选择主机继续。",
   ],
   setupTitle: ["Relay · Optional", "中继（可选）"],
+  configureRelay: ["Set up relay", "配置中继"],
+  editRelay: ["Edit relay", "编辑中继"],
+  webRelayOptional: [
+    "A relay lets you pair across networks without exposing the DSH address. Skip it if you only use DSH’s browser login.",
+    "通过中继跨网络配对，无需公开上方的 DSH 地址。只用原生登录时可跳过。",
+  ],
+  webRelayHelp: [
+    "Paste the private address from your relay deployment. Only the public address is shown after pasting.",
+    "粘贴部署时获得的私有中继接入地址。粘贴后只显示公开地址。",
+  ],
+  webRelayMoved: [
+    "Create a new invitation here for each paired device to update its address.",
+    "请在此为每台已配对的设备生成新邀请，以更新连接地址。",
+  ],
   relayConfigured: [
     "Only the public site is shown here. To add another computer, copy the private address under More options.",
     "这里只显示公开站点。要接入另一台电脑，请在「更多选项」里复制私有地址。",
@@ -395,8 +409,8 @@ const copy = {
   ],
   environmentRelay: ["Set by the environment", "由环境变量控制"],
   managedRelay: [
-    "HOST_RELAY or DIRECT_ONLY controls this host. Clear the override and restart Desktop to edit the saved addresses here.",
-    "当前由 HOST_RELAY 或 DIRECT_ONLY 控制连接。清除覆盖设置并重启 Desktop 后，即可在此编辑已保存的地址。",
+    "HOST_RELAY or DIRECT_ONLY controls this host. Clear the override and restart DSH to edit the saved addresses here.",
+    "当前由 HOST_RELAY 或 DIRECT_ONLY 控制连接。清除覆盖设置并重启 DSH 后，即可在此编辑已保存的地址。",
   ],
   pendingAddress: [
     "Revoke the unused invitation or wait for it to expire before changing addresses. Paired devices will stay authorized.",

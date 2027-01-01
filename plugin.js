@@ -10,7 +10,7 @@ import { installAdmin, pendingInvite } from "./admin.js";
 import {
   bundleHost,
   currentHost,
-  desktopChange,
+  connectionChange,
   localHost,
   stageHost,
   writeNewHost,
@@ -120,17 +120,20 @@ export function manifestUpdate(previous, current) {
   };
 }
 export function apply(ctx) {
-  const dir = process.env.CONNECT_DIR || base + "/.private";
+  const dir = path.resolve(process.env.CONNECT_DIR || base + "/.private");
   const db = path.join(dir, "devices.json");
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, "host.json")));
-  installAdmin(ctx, { cfg, db, online: startHost(ctx, cfg, db).online });
+  installHost(ctx, ctx.get("profileContext"), { cfg, db, standaloneDir: dir });
 }
 
 // The scoped npm bundle can be enabled before the host exists. Keep its
 // settings route alive without starting a transport or creating an identity.
 export function applyBundle(ctx) {
   const profile = ctx.get("profileContext");
-  const host = bundleHost(profile);
+  installHost(ctx, profile, bundleHost(profile));
+}
+
+function installHost(ctx, profile, host) {
   const lifetime = new AbortController();
   ctx.effect(() => () => lifetime.abort(), "dsh-connect: stop settings");
   let runtime,
@@ -146,19 +149,24 @@ export function applyBundle(ctx) {
 
   const managed = () =>
     !!process.env.HOST_RELAY || process.env.DIRECT_ONLY === "1";
-  if (profile?.name === "desktop" && (host.cfg || host.setup === "newHost")) {
+  const desktop = profile?.name === "desktop" && !host.standaloneDir;
+  if (
+    (desktop || profile?.name === "web") &&
+    (host.cfg || host.setup === "newHost")
+  ) {
     // The renderer receives only public endpoints and an opaque concurrency
     // guard. In particular, nothing here is derived from the stored key.
-    host.pairing = () => ({
-      enabled: !!host.cfg?.lan,
-      active: runtime?.lan(),
-      lastPaired: runtime?.lastPaired(),
-      interfaces: managed()
-        ? []
-        : interfaces().map(({ address, name }) => ({ name, address })),
-      managed: managed(),
-      revision,
-    });
+    if (desktop)
+      host.pairing = () => ({
+        enabled: !!host.cfg?.lan,
+        active: runtime?.lan(),
+        lastPaired: runtime?.lastPaired(),
+        interfaces: managed()
+          ? []
+          : interfaces().map(({ address, name }) => ({ name, address })),
+        managed: managed(),
+        revision,
+      });
     host.settings = () => ({
       lan: runtime?.lan() ? true : undefined,
       revision,
@@ -249,10 +257,10 @@ export function applyBundle(ctx) {
         Object.hasOwn(input, "confirmLan") ||
         Object.hasOwn(input, "expectedInvite")
       )
-        return configureLan(input, signal);
+        return desktop ? configureLan(input, signal) : "invalidSetup";
       let change;
       try {
-        change = desktopChange(host.cfg, input);
+        change = connectionChange(host.cfg, input);
       } catch (error) {
         return [
           "invalidName",
@@ -464,17 +472,33 @@ function startHost(ctx, cfg, db, initial, initialLan) {
       previousGraph,
       historyEnabled = false,
       checked = false,
-      authorizing = false;
-    const close = () => {
+      authorizing = false,
+      draining;
+    function finish() {
+      if (sessions.get(id) !== session) return;
+      sessions.delete(id);
+      clearTimeout(draining);
+      pc?.close().catch(() => {});
+      end();
+    }
+    const close = (flush = false) => {
       if (dead) return;
       dead = true;
       clearTimeout(timeout);
       abort.abort();
-      sessions.delete(id);
       access?.dispose();
       for (const ws of sockets.values()) ws.terminate();
-      pc?.close().catch(() => {});
-      end();
+      // Access ends immediately. On RTC, closing the peer connection now
+      // discards the final authenticated refusal. Drain the ordered channel
+      // before closing its signalling socket, even with the picker open.
+      if (flush === true && active && dc?.readyState === "open") {
+        draining = setTimeout(finish, 1500);
+        try {
+          dc.close();
+          return;
+        } catch {}
+      }
+      finish();
     };
     const timeout = setTimeout(close, 18000);
     function send(m) {
@@ -487,7 +511,7 @@ function startHost(ctx, cfg, db, initial, initialLan) {
     }
     function refuse() {
       send({ t: "refused" });
-      close();
+      close(true);
     }
     async function rpc(m) {
       const { i, t } = m;
@@ -516,7 +540,10 @@ function startHost(ctx, cfg, db, initial, initialLan) {
           dc = pc.createDataChannel("dsh", { ordered: true });
           dc.onMessage.subscribe((d) => receive(d, true));
           dc.stateChanged.subscribe((s) => {
-            if (active && s === "closed") close();
+            if (active && s === "closed") {
+              if (draining) finish();
+              else close();
+            }
           });
           await pc.setLocalDescription(await pc.createOffer());
           send({ t: "offer", sdp: pc.localDescription.sdp });
@@ -716,7 +743,7 @@ function startHost(ctx, cfg, db, initial, initialLan) {
       }
     }
     const session = {
-      usingRelay: () => !isDirect && (auth || authorizing),
+      usingRelay: () => !dead && !isDirect && (auth || authorizing),
       close,
       receive,
       changed: () => {

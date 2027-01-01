@@ -38,7 +38,7 @@ Keep this long-lived address private. Use a trusted clipboard and clear it after
 - For the same relay, leave the replacement key blank to keep the saved key. To change relay, disconnect clients using it, revoke unused invitations and confirm the destination with its key. A failed registration leaves the old configuration intact. Each device needs a new invitation to learn a new address. In the same profile or Web origin, **Update host** keeps an active device grant. A revoked key stays revoked. Keep your previous address and key for rollback.
 - Back up the private directory before downgrading. Versions that require a relay and Web origin cannot open a LAN-only profile. Use a matching backup and a trusted original site.
 
-The following steps are for the original `dsh-connect-0.9.0.tgz` file distributed on GitHub Releases. Choose only one installation method.
+The following steps are for the original `dsh-connect-0.10.0.tgz` file distributed on GitHub Releases. Choose only one installation method.
 
 ## Prepare for the original file package
 
@@ -55,7 +55,7 @@ In a terminal in the directory containing the verified tarball, set these shell 
 DSH_CLI="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 PROFILE="${DSH_HOME:-$HOME/.dsh}/profiles/desktop"
 test -x "$DSH_CLI" && test -f "$PROFILE/package.json" &&
-  "$DSH_CLI" plugin --profile desktop add "$PWD/dsh-connect-0.9.0.tgz"
+  "$DSH_CLI" plugin --profile desktop add "$PWD/dsh-connect-0.10.0.tgz"
 MANAGE="$PROFILE/node_modules/dsh-connect/manage.js"
 ```
 

@@ -133,7 +133,7 @@ export function parseInvitation(fragment) {
   return validate(value);
 }
 
-// This is a private Desktop import string, never an HTTP URL or a device
+// This is a private host import string, never an HTTP URL or a device
 // invitation. Only the public origins survive in the visible settings.
 export const relayPrefix = "dsh-relay:";
 const accessPrefix = relayPrefix + "//";

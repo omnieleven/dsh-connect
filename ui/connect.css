@@ -156,6 +156,30 @@
 .dsc-stack {
   gap: 16px;
 }
+.dsc-web-relay {
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+.dsc-web-relay .dsc-row,
+.dsc-web-relay .dsc-row > div {
+  display: flex;
+  gap: 4px 10px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.dsc-web-relay .dsc-row > div {
+  flex: 1 1 140px;
+}
+.dsc-web-relay bdi {
+  color: var(--dsw-alias-label-secondary);
+  direction: ltr;
+  overflow-wrap: anywhere;
+}
+.dsc-web-relay .dsc-row > button {
+  margin-inline-start: auto;
+}
 .dsc-row {
   justify-content: space-between;
 }

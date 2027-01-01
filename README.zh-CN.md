@@ -12,7 +12,7 @@ DSH Connect 是采用 [MIT 许可](LICENSE) 的非官方自托管项目，与 De
 
 在自己的 Cloudflare 账号中[部署并激活](#部署并激活) Web 应用和中继，无需命令行或自购域名。也可[分开部署](#分开部署)或使用[自己的服务器](#自托管和直连)。DSH 仍运行在你的电脑上，远程使用时电脑需要保持在线。
 
-**0.9.0** 新增 Cloudflare 部署按钮、独立中继和支持项目子目录的公共 Web 入口。兼容原有中继和主机配置。Desktop 支持 DSH 0.4.0-rc.1 和 rc.2，Web 也可连接 0.3.0-rc.5 主机。后续 0.4.x 在连接时检查兼容性。
+**0.10.0** 将 Connect 的邀请、中继设置和设备管理整合到本机 DSH Web 的「远程连接」。请更新主机插件，使 DSH 的「退出登录」也能撤销 Connect 配对。已有中继和配对可以继续使用。[版本说明](RELEASE.zh-CN.md)
 
 自行构建需要 Node.js 24.22.3 及以上的 24.x 版本或 26.13.1 及以上版本和 npm。Web 需要支持 Service Worker、WebSocket 的现代浏览器。配对授予完整主机操作权限，请先在隔离环境试用。
 
@@ -23,7 +23,7 @@ DSH Connect 是采用 [MIT 许可](LICENSE) 的非官方自托管项目，与 De
 1. 点击上方按钮，授权连接 GitHub 或 GitLab，在自己的 Cloudflare 账号中部署项目副本。打开部署后分配的 workers.dev **正式 HTTPS 地址**。临时预览地址不适合长期使用。
 2. 保持这个标签页打开。个人使用建议保留默认的「Web 应用和中继」，也可勾选「仅提供中继」。下载并妥善保管私有地址备份。注册密钥在当前浏览器生成，刷新页面后无法找回。
 3. 复制**自己在本页生成**的校验值。在 Cloudflare 控制台打开该 Worker →「设置 → 变量和机密」，添加名为 `CONNECT_SETUP` 的**机密**，粘贴以 `web:` 或 `relay:` 开头的校验值并部署。激活需要该 Worker 的编辑权限。切勿把私有接入地址上传到 Cloudflare 或放进 Git。
-4. 回到原标签页。若仍显示设置页，点「已部署，检查激活」。将私有接入地址复制到主机的「插件 → DSH Connect → 设置」。手机打开 Web 应用，在「添加主机」里扫描电脑「主机 → 连接到本机」生成的一次性邀请。
+4. 回到原标签页。若仍显示设置页，点「已部署，检查激活」。把私有接入地址粘贴到[主机上的设置](#获取私有中继接入地址)，核对后保存。手机打开 Web 应用，在「添加主机」里扫描主机生成的一次性邀请。
 
 无需注册 Connect 账号。请留意账号中的 Workers 和 Durable Objects 用量。已用命令行部署的用户可[沿用当前地址](#获取私有中继接入地址)。已设置 `HOST_HASH` 的 Worker 请勿再添加 `CONNECT_SETUP`。
 
@@ -38,7 +38,7 @@ DSH Connect 是采用 [MIT 许可](LICENSE) 的非官方自托管项目，与 De
 
 ### GitHub Pages
 
-在电脑上选择「主机 → 连接到本机」。首次打开公共站点时点「连接主机」，扫描电脑上的二维码，或粘贴一次性配对码。邀请链接直接进入确认。配对后回访和主屏幕应用都直达 DSH。公共站点只提供 Web 客户端，主机和中继由你自己管理。
+在 Desktop 选择「主机 → 连接到本机」，或在本机 DSH Web 选择「设置 → 远程连接 → DSH Connect → 生成邀请」。首次打开公共站点时点「连接主机」，扫描电脑上的二维码，或粘贴一次性配对码。邀请链接直接进入确认。配对后回访和主屏幕应用都直达 DSH。公共站点只提供 Web 客户端，主机和中继由你自己管理。
 
 可直接查看[线上文件](https://github.com/omnieleven/dsh-connect/tree/gh-pages)。[版本清单](https://omnieleven.github.io/dsh-connect/version.json)列出了版本号、源码提交和逐文件校验值。你可以用发布的 Web ZIP 和对应标签源码[独立核验站点](CONTRIBUTING.zh-CN.md#github-pages)。
 
@@ -51,21 +51,31 @@ DSH Connect 是采用 [MIT 许可](LICENSE) 的非官方自托管项目，与 De
 需要在一个客户端切换主机、使用端到端加密，或不想公开 DSH Web 端口时，选择 Connect。它优先尝试可用的直连路径，按需使用自建中继。原生登录二维码只用于登录该 DSH 网站，Connect 的「添加主机」只接收 Connect 邀请。
 
 - **已经在用 DeepSeek Harness Desktop**　按 [Desktop 接入指南](DESKTOP.zh-CN.md) 安装插件。接收邀请不需要配置中继。跳过独立主机命令。
-- **独立运行 DSH Web**　按下方流程启动，或为已有中继安装插件压缩包。
+- **已经在用 DSH Web**　用下方命令安装到 Web 配置，重启后在主机上打开 DSH。也可继续用原来的独立主机命令或文件包。
+
+```sh
+dsh plugin --profile web add @omnieleven/dsh-connect@0.10.0
+```
 
 ### 按场景选择部署方式
 
 | 使用场景 | 主机端 | 接收端 |
 | --- | --- | --- |
 | 同一可信 IPv4 子网的两台 DSH Desktop | 在「主机 → 连接到本机」开启局域网直连，无需中继或网站 | 在另一台 Desktop 粘贴一次性配对码 |
-| 手机或跨网络访问 | 通常在「插件 → DSH Connect → 设置」接入自己的中继 | 手机打开可信的 HTTPS Web App，在「添加主机」里扫码。Desktop 可以粘贴配对码 |
+| 手机或跨网络访问 | 在本机「远程连接」或 Desktop 的插件设置接入中继 | 手机打开可信的 HTTPS Web App，在「添加主机」里扫码。Desktop 可以粘贴配对码 |
 | 已有可直达的 TLS 服务器 | 将专用 WSS 路径转发到 Connect 回环监听端口，无需注册中继 | 使用 Desktop 或独立的可信 HTTPS Web App |
 
 手机仍需网页运行客户端。只有希望系统相机扫码直接打开指定网站时，邀请才需要带上 Web App 地址。HTTPS 页面无法可靠访问局域网明文 WebSocket，浏览器会跳过仅限 Desktop 的局域网路径。
 
 ### 获取私有中继接入地址
 
-只有**提供 DSH 服务的主机**需要这个地址。打开「插件 → DSH Connect → 设置」，粘贴以 `dsh-relay:` 开头的完整一行，核对中继和可选的 Web 站点后确认。输入框只显示公开的中继站点。单凭公开网址无法注册主机，也无需注册 Connect 账号。
+- **本机 DSH Web**　用主机上的浏览器登录 `http://127.0.0.1:<端口>`，在「设置 → 远程连接 → DSH Connect」点「配置中继」或「编辑中继」。核对目标并保存，显示「中继在线」后即可生成邀请。仅用直连可跳过。普通浏览器登录仍可使用 DSH 自带的二维码或审批。
+- **Desktop**　在「插件 → DSH Connect → 设置」填写。通过「主机 → 连接到本机」生成邀请。
+- **接收设备**　只需一次性邀请。不要在公共 Web 站点、手机或远程 DSH 窗口粘贴私有地址。
+
+使用 npm 安装时，标准 Web 配置首次保存成功后才会创建 `${DSH_HOME:-$HOME/.dsh}/profiles/web/.dsh-connect`。已有 `CONNECT_DIR` 优先，请保持原路径。切换中继前请先保存原私有地址、关闭使用该中继的客户端并撤销未使用的邀请。切换后请给每台已配对的设备发送新邀请以更新地址。主机设置只更新本机连接，已有中继部署和密钥不会随之更改。
+
+只有**提供 DSH 服务的主机**需要这个地址。在主机上粘贴以 `dsh-relay:` 开头的完整一行，核对中继和可选的 Web 站点后确认。输入框只显示公开的中继站点。单凭公开网址无法注册主机，也无需注册 Connect 账号。
 
 - **已有桌面主机**　在「更多选项 → 复制中继接入地址」中确认。本机进程直接写入系统剪贴板。建议关闭剪贴板历史和跨设备同步，用后清空。
 - **保留着原部署目录**　沿用原来的 `CONNECT_DIR`，运行 `node manage.js relay-address --copy`。macOS 和 Windows 使用系统剪贴板工具，Linux 需要 `wl-copy`、`xclip` 或 `xsel`。没有图形界面时，可在可信的私有目录运行 `(umask 077 && set -C && node manage.js relay-address > relay-access.txt)`，安全传输文件后及时删除。命令会拒绝将私有地址直接显示在终端。
@@ -154,14 +164,14 @@ macOS 可运行 deploy.command，Windows 可运行 deploy.cmd，脚本会安装�
 为新独立主机接入已有中继时，在单独的项目中安装文件包，将 `CONNECT_DIR` 设为 `node_modules` 外全新私有目录的绝对路径。核对接入地址后从私有文件通过标准输入传入。已有主机沿用原目录即可。受管环境仍可使用 `RELAY_SECRET` 和 `init --relay`。
 
 ```sh
-npm install ./dsh-connect-0.9.0.tgz
+npm install ./dsh-connect-0.10.0.tgz
 node node_modules/dsh-connect/manage.js init --relay-address Studio < relay-access.txt
 node node_modules/dsh-connect/start.js
 ```
 
 ## 配对和切换
 
-1. Desktop 插件使用「主机 → 连接到本机」。在主机本机的 DSH Web 中，打开「设置 → 远程连接 → DSH Connect → 生成邀请」。如果没有原生远程连接面板，使用「设置 → DSH Connect」。CLI 运行 `node manage.js invite --no-print`，会写入 `invite.txt`，支持网页且能放入二维码的邀请还会生成 `pair.png`。
+1. Desktop 插件使用「主机 → 连接到本机」。在主机上的 DSH Web 中，打开「设置 → 远程连接 → DSH Connect → 生成邀请」。如果没有原生远程连接面板，使用「设置 → DSH Connect」。CLI 运行 `node manage.js invite --no-print`，会写入 `invite.txt`，支持网页且能放入二维码的邀请还会生成 `pair.png`。
 2. 在另一台设备的「添加主机」里扫码、从图片识别或粘贴配对码、原有邀请链接。核对主机指纹后确认。每个邀请默认十分钟有效，只能使用一次。重开弹窗不会再次显示原配对码。生成新邀请会使旧邀请失效。
 3. 连接后在侧栏点击当前主机名，选择「添加主机」即可配对其他实例。不同浏览器、域名、无痕窗口需要各自配对。连接中断后可点击主机重新握手，未完成操作不会自动重放。
 4. 在「远程连接 → 设备管理」找到以 **DSH Connect** 开头且设备公钥前缀一致的行。点「退出登录」会撤销这份配对，断开所有共用它的标签页。独立的 DSH 浏览器登录和其他配对不受影响。重启后尚未重连的设备可能只在本机的 DSH Connect 区域显示。旧配对首次重连时会自动登记，无需重新配对。

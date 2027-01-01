@@ -518,7 +518,7 @@ test("Desktop compares canonical WebSocket origins and preserves explicit pins",
   }
 });
 
-test("Only a Desktop owner can see/edit connection controls. No secret is returned", async (t) => {
+test("Only a Desktop owner can edit the Desktop profile. No secret is returned", async (t) => {
   const { post, state, a, b, cfg, update, unchanged, credential } =
     await configured(t);
   const web = { origin: "http://127.0.0.1:23456", cookie: undefined };
@@ -564,6 +564,85 @@ test("Only a Desktop owner can see/edit connection controls. No secret is return
   assert.equal(b.visits.length, 0);
   assert.equal(a.visits.length, 1);
   unchanged();
+});
+
+test("A Web profile accepts relay setup only from its local browser and never exports a key or opens LAN", async (t) => {
+  const { profile, post, enable, stop } = fixture(t);
+  profile.name = "web";
+  profile.dir = join(profile.dir, "web");
+  const dir = join(profile.dir, ".dsh-connect");
+  const a = await fakeRelay(t);
+  const b = await fakeRelay(t);
+  const headers = {
+    origin: "http://127.0.0.1:23456",
+    cookie: "browser-session=" + token(),
+    "sec-fetch-site": "same-origin",
+  };
+  const setup = confirm({ name: "Web", url: "", relay: a.url, token: a.key });
+  enable();
+  assert.deepEqual((await post({ headers })).data, { setup: "newHost" });
+  for (const extra of [
+    { cookie: undefined },
+    { host: "localhost:23456" },
+    { origin: "https://example.org" },
+    { "x-forwarded-for": "192.0.2.1" },
+    { forwarded: "for=192.0.2.1" },
+    { "sec-fetch-site": "cross-site" },
+    { "x-dsh-connect-request": token() },
+    { "x-connect-pair": "1" },
+  ])
+    assert.equal(
+      (await post({ headers: { ...headers, ...extra }, setup })).status,
+      403,
+    );
+  assert.equal((await post({ headers, setup, ip: "192.0.2.1" })).status, 403);
+  assert.equal(
+    (await post({ headers, setup, peer: { principal: { kind: "guest" } } }))
+      .status,
+    403,
+  );
+  assert.equal(a.visits.length, 0);
+  assert(!fs.existsSync(dir));
+  const { data } = await post({ headers, setup });
+  assert.equal(data.online, true);
+  assert.equal(data.connection.relay, a.url);
+  const saved = () => JSON.parse(fs.readFileSync(join(dir, "host.json")));
+  const first = saved();
+  assert(first.token === a.key && !JSON.stringify(data).includes(a.key));
+  assert(!JSON.stringify(data).includes(first.secretKey));
+  const revision = data.connection.revision;
+  assert.equal(
+    (await post({ headers: { ...headers, "x-connect-copy-relay": revision } }))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await post({ headers, update: { revision, lanAddress: "192.0.2.1" } }))
+      .data.error,
+    "invalidSetup",
+  );
+  assert.equal(
+    (await post({ headers: { ...headers, "x-connect-pair": "1" } })).data.local,
+    undefined,
+  );
+  const next = confirm({ ...setup, relay: b.url, token: b.key, revision });
+  assert.equal(
+    (await post({ headers, update: { ...next, token: token() } })).data.error,
+    "registrationDenied",
+  );
+  assert(saved().token === a.key);
+  assert.equal((await post({ headers, update: next })).data.host.relay, b.url);
+  assert.equal(
+    (await post({ headers, update: next })).data.error,
+    "staleSettings",
+  );
+  assert(saved().publicKey === first.publicKey && saved().token === b.key);
+  stop();
+  enable();
+  const restarted = (await post({ headers })).data;
+  assert.equal(restarted.connection.relay, b.url);
+  assert(!JSON.stringify(restarted).includes(b.key));
+  stop();
 });
 
 test("Edit names, pin equivalent origins and change only Web without a new host socket", async (t) => {

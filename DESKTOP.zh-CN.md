@@ -38,7 +38,7 @@
 - 保留原中继时无需重复填密钥。更换中继前，先断开使用它的客户端并撤销未使用的邀请。核对新目标和密钥。验证失败时保留原配置。每台设备需用新邀请获取新地址。在原客户端或原站点选择「更新主机」可沿用有效授权，已撤销的密钥不会恢复。请保留原地址和密钥以备回退。
 - 回退前备份私有目录。需要中继和 Web 地址的旧版本无法读取纯局域网配置，请使用匹配版本的备份和原可信站点。
 
-以下步骤只适用于 GitHub Release 中名为 `dsh-connect-0.9.0.tgz` 的原版文件包。两种安装方式只选一种。
+以下步骤只适用于 GitHub Release 中名为 `dsh-connect-0.10.0.tgz` 的原版文件包。两种安装方式只选一种。
 
 ## 原版文件包的准备工作
 
@@ -55,7 +55,7 @@
 DSH_CLI="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 PROFILE="${DSH_HOME:-$HOME/.dsh}/profiles/desktop"
 test -x "$DSH_CLI" && test -f "$PROFILE/package.json" &&
-  "$DSH_CLI" plugin --profile desktop add "$PWD/dsh-connect-0.9.0.tgz"
+  "$DSH_CLI" plugin --profile desktop add "$PWD/dsh-connect-0.10.0.tgz"
 MANAGE="$PROFILE/node_modules/dsh-connect/manage.js"
 ```
 

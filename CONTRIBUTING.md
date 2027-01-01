@@ -46,6 +46,8 @@ Run `npm run test:browser -- scripts/session-test.js` for mobile session creatio
 
 The individual browser scripts may issue invites, revoke devices and update DSH settings. Run them through the runner to keep these changes in temporary profiles. No external model account or API key is needed.
 
+Run `TEST_ENGINE=webkit node scripts/e2e.js plugin-test.js` after a build to check local relay edits, the native device list and two-tab sign-out over WebRTC when available. The fixture has its own credentials and relay servers.
+
 ## Changing the UI or DSH version
 
 - Add both languages in `ui/messages.js` with matching named placeholders. Use DSH's locale slot in the plugin. Keep transport and model states independent of language. Keep user-supplied device and host names intact.
@@ -123,7 +125,7 @@ npm ci --ignore-scripts
 npm run build
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/../browsers"
 node node_modules/playwright-core/cli.js install chromium webkit
-python3 .github/release/package.py v0.9.0 ../assets
+python3 .github/release/package.py v0.10.0 ../assets
 (cd ../assets && sha256sum -c SHA256SUMS)
 TEST_ENGINE=webkit TEST_WEB_MODE=standalone npm run test:web-archive -- ../dsh-connect-web-0.7.3.zip ../assets
 first="$DSH_BIN"

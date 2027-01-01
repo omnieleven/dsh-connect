@@ -854,7 +854,7 @@ async function ownerRequest(headers = {}, body) {
 
 // Keep the long-lived registration credential out of HTTP URLs, controlled
 // inputs, browser storage, and the device pairing API.
-function ConnectionSettings({ data, load, busy, t }) {
+function ConnectionSettings({ data, load, busy, onClose, t }) {
   const { host, connection } = data;
   const existing = !!host;
   const managed = connection?.managed;
@@ -1000,6 +1000,7 @@ function ConnectionSettings({ data, load, busy, t }) {
   function reset() {
     if (busy) return cancelPending();
     clearKey();
+    if (onClose) return onClose();
     setReview(false);
     setName(host?.name || t("defaultComputer"));
     setUrl(host?.url || "");
@@ -1090,8 +1091,10 @@ function ConnectionSettings({ data, load, busy, t }) {
   return (
     <form
       className="dsc-stack dsc-setup"
-      data-connect-setup={existing ? undefined : "desktop"}
-      data-connect-connection={existing ? "desktop" : undefined}
+      data-connect-setup={existing ? undefined : onClose ? "web" : "desktop"}
+      data-connect-connection={
+        existing ? (onClose ? "web" : "desktop") : undefined
+      }
       onSubmit={(e) => (review ? e.preventDefault() : save(e))}
       noValidate
       autoComplete="off"
@@ -1112,9 +1115,11 @@ function ConnectionSettings({ data, load, busy, t }) {
         </div>
         <p>
           {t(
-            connection?.relay && !managed && !changed
-              ? "relayConfigured"
-              : "setupIntro",
+            onClose
+              ? "webRelayHelp"
+              : connection?.relay && !managed && !changed
+                ? "relayConfigured"
+                : "setupIntro",
           )}
         </p>
       </div>
@@ -1127,6 +1132,7 @@ function ConnectionSettings({ data, load, busy, t }) {
           spellCheck={false}
           autoCapitalize="none"
           autoComplete="off"
+          autoFocus={!!onClose}
           required={!existing}
           placeholder={t("relayPlaceholder")}
           value={relay}
@@ -1210,7 +1216,8 @@ function ConnectionSettings({ data, load, busy, t }) {
             >
               <summary>{t("moreSettings")}</summary>
               <div className="dsc-stack">
-                {connection?.relay &&
+                {!onClose &&
+                  connection?.relay &&
                   !changed &&
                   (copying ? (
                     <div className="dsc-confirm">
@@ -1296,7 +1303,8 @@ function ConnectionSettings({ data, load, busy, t }) {
           {!copying && (
             <div className="dsc-row">
               {notice && <small role="status">{t(notice)}</small>}
-              {((existing && changed) ||
+              {(onClose ||
+                (existing && changed) ||
                 review ||
                 operation.current ||
                 error ||
@@ -1341,6 +1349,62 @@ function ConnectionSettings({ data, load, busy, t }) {
         </>
       )}
     </form>
+  );
+}
+// Local DSH Web shares the Desktop editor but not its clipboard or LAN
+// controls. A collapsed card has no credential field or pending edit.
+function WebRelay({ data, load, busy, t }) {
+  const [editing, setEditing] = useState(false);
+  const button = useRef(null);
+  const relay = data.host?.relay;
+  const managed = data.connection?.managed;
+  const canInvite = relay || data.host?.direct;
+  if (editing && !managed)
+    return (
+      <ConnectionSettings
+        data={data}
+        load={load}
+        busy={busy}
+        onClose={() => {
+          setEditing(false);
+          requestAnimationFrame(() => button.current?.focus());
+        }}
+        t={t}
+      />
+    );
+  return (
+    <div className="dsc-stack dsc-web-relay" data-connect-relay="">
+      <div className="dsc-row">
+        <div>
+          <span className={relay && data.online ? "dsc-success" : ""}>
+            {t(relay ? (data.online ? "online" : "offline") : "setupTitle")}
+          </span>
+          {relay && <bdi title={relay}>{server(relay)}</bdi>}
+        </div>
+        {managed ? (
+          <small>{t("environmentRelay")}</small>
+        ) : (
+          <Button
+            ref={button}
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => setEditing(true)}
+          >
+            {t(relay ? "editRelay" : "configureRelay")}
+          </Button>
+        )}
+      </div>
+      {managed ? (
+        <small>{t("managedRelay")}</small>
+      ) : (
+        !canInvite && <small>{t("webRelayOptional")}</small>
+      )}
+      {data.notice && <small role="status">{t(data.notice)}</small>}
+      {data.moved && canInvite && Object.keys(data.devices).length > 0 && (
+        <small>{t("webRelayMoved")}</small>
+      )}
+    </div>
   );
 }
 // This action belongs to the local owner. A paired host cannot make
@@ -1443,19 +1507,23 @@ function Invitation({ data, busy, load, compact, t }) {
             <Device size={20} />
             <strong>{host.name}</strong>
           </div>
-          {(!invite || !data.local) && (
-            <Button
-              variant="primary"
-              size={compact ? "sm" : undefined}
-              disabled={busy}
-              onClick={() => {
-                setCopied(false);
-                load({ "x-issue-invite": "1" });
-              }}
-            >
-              {t(pending ? "regenerate" : "generate")}
-            </Button>
-          )}
+          {(!invite || !data.local) &&
+            (host.relay ||
+              host.direct ||
+              data.local?.active ||
+              data.connection?.lan) && (
+              <Button
+                variant="primary"
+                size={compact ? "sm" : undefined}
+                disabled={busy}
+                onClick={() => {
+                  setCopied(false);
+                  load({ "x-issue-invite": "1" });
+                }}
+              >
+                {t(pending ? "regenerate" : "generate")}
+              </Button>
+            )}
         </div>
       )}
       {host && (
@@ -1466,7 +1534,9 @@ function Invitation({ data, busy, load, compact, t }) {
           </dd>
         </dl>
       )}
-      {host?.relay && !data.online && <small>{t("offline")}</small>}
+      {host?.relay && !data.online && (data.local || !data.connection) && (
+        <small>{t("offline")}</small>
+      )}
       {pending && (
         <div className="dsc-qr">
           {invite && (
@@ -1551,7 +1621,7 @@ function Invitation({ data, busy, load, compact, t }) {
 function Owner({ data, load, busy, pairing, onBack, remote, t }) {
   const [revoke, setRevoke] = useState("");
   if (!data) return busy ? <p role="status">{t("loadingHost")}</p> : null;
-  if (data.setup && (data.setup !== "newHost" || !desktop()))
+  if (data.setup && data.setup !== "newHost")
     return (
       <div className="dsc-stack" data-connect-setup="manual">
         <strong>{t("setupTitle")}</strong>
@@ -1596,8 +1666,9 @@ function Owner({ data, load, busy, pairing, onBack, remote, t }) {
       </div>
     );
   }
-  const settings = (data.setup || (desktop() && data.connection)) && (
-    <ConnectionSettings
+  const Editor = desktop() ? ConnectionSettings : WebRelay;
+  const settings = (data.setup || data.connection) && (
+    <Editor
       key={data.connection?.revision || "new"}
       data={data}
       load={load}
@@ -1659,7 +1730,9 @@ function Owner({ data, load, busy, pairing, onBack, remote, t }) {
         </div>
       ) : (
         <>
-          {remote && <p>{t(remote.hint)}</p>}
+          {remote && (host.relay || host.direct || data.connection?.lan) && (
+            <p>{t(remote.hint)}</p>
+          )}
           <Invitation
             data={data}
             busy={busy}
